@@ -86,6 +86,7 @@ export interface PreparedDevRevision<TBundlerCfg> {
   readonly graph: CoreGraph;
   readonly opaqueDependencies: readonly string[];
   readonly plan: BuildPlan;
+  readonly pluginStates: ReadonlyMap<string, unknown>;
   readonly requestedPorts: {
     readonly client: number;
     readonly server: number;
@@ -202,12 +203,19 @@ export async function prepareDevRevision<TBundlerCfg>(
     addDependency(path.resolve(options.cwd, dependency), "semantic");
   }
 
+  const installedPluginIds = new Set(config.plugins.map((plugin) => plugin.id));
   const preparationContext: PluginSetupContext<TBundlerCfg> = {
     mode: "development",
     cwd: options.cwd,
     config,
     flags: options.flags,
     logger,
+    hasPlugin(pluginId) {
+      return installedPluginIds.has(pluginId);
+    },
+    getPluginIRState() {
+      return undefined;
+    },
     addWatchFile(file) {
       addDependency(file, "opaque");
     },
@@ -275,6 +283,7 @@ export async function prepareDevRevision<TBundlerCfg>(
     graph: materialized.analysis.graph,
     opaqueDependencies,
     plan: materialized.plan,
+    pluginStates: materialized.pluginStates,
     requestedPorts,
     semanticFingerprint,
   };

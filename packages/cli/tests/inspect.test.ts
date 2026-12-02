@@ -804,6 +804,119 @@ describe("inspect", () => {
       path.join(cwd, "src/apis/nested"),
     );
   });
+
+  it("collects plugin inspect diagnostics and structured plugin data", async () => {
+    const cwd = await createFixture({
+      "index.html": '<div id="app"></div>',
+      "src/pages/page.tsx": "export default function Home() { return null; }",
+    });
+
+    const inspectPlugin: Plugin = {
+      id: "audit-plugin",
+      emitIR(ctx) {
+        ctx.emit.state({ checkedPages: ctx.framework.pages.length });
+      },
+      setup(ctx) {
+        const irState = ctx.irState as { checkedPages: number } | undefined;
+        return {
+          inspect(inspectCtx) {
+            return {
+              diagnostics: [
+                {
+                  level: "warning",
+                  code: "EV_AUDIT_001",
+                  message: "Review page metadata",
+                  file: "src/pages/page.tsx",
+                  line: 1,
+                },
+              ],
+              data: {
+                checkedPages: irState?.checkedPages ?? 0,
+                graphPages: Object.keys(inspectCtx.graph.pages).length,
+                hasPlan: Boolean(inspectCtx.buildPlan),
+              },
+            };
+          },
+        };
+      },
+    };
+    const failingPlugin: Plugin = {
+      id: "broken-inspect-plugin",
+      setup() {
+        return {
+          inspect() {
+            throw new Error("inspect probe failed");
+          },
+        };
+      },
+    };
+
+    const result = await inspectFrameworkBuild(
+      {
+        routing: { mode: "spa" },
+        plugins: [inspectPlugin, failingPlugin],
+      },
+      { cwd },
+    );
+
+    expect(result.plugins).toEqual({
+      "audit-plugin": {
+        checkedPages: 1,
+        graphPages: 1,
+        hasPlan: true,
+      },
+    });
+    expect(result.diagnostics).toEqual(
+      expect.arrayContaining([
+        {
+          level: "warning",
+          source: "plugin",
+          pluginId: "audit-plugin",
+          code: "EV_AUDIT_001",
+          message: "Review page metadata",
+          file: "src/pages/page.tsx",
+          line: 1,
+        },
+        {
+          level: "error",
+          source: "plugin",
+          pluginId: "broken-inspect-plugin",
+          message: "inspect probe failed",
+        },
+      ]),
+    );
+    expect(hasInspectErrors(result)).toBe(true);
+
+    const text = formatInspectText(result);
+    expect(text).toContain("Plugin Inspections");
+    expect(text).toContain(
+      'audit-plugin: {"checkedPages":1,"graphPages":1,"hasPlan":true}',
+    );
+    expect(text).toContain(
+      "[warning] plugin:audit-plugin (EV_AUDIT_001) src/pages/page.tsx:1 - Review page metadata",
+    );
+    expect(text).toContain(
+      "[error] plugin:broken-inspect-plugin - inspect probe failed",
+    );
+    expect(JSON.parse(formatInspectJson(result)).plugins).toEqual(
+      result.plugins,
+    );
+  });
+
+  it("omits plugins property when no plugin returns inspect data", async () => {
+    const cwd = await createFixture({
+      "index.html": '<div id="app"></div>',
+      "src/pages/page.tsx": "export default function Home() { return null; }",
+    });
+
+    const result = await inspectFrameworkBuild(
+      { routing: { mode: "spa" } },
+      { cwd },
+    );
+
+    expect("plugins" in result).toBe(false);
+    expect(formatInspectText(result)).not.toContain("Plugin Inspections");
+  });
 });
 
 async function createFixture(files: Record<string, string>): Promise<string> {

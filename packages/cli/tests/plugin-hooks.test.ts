@@ -58,6 +58,8 @@ const CTX: PluginSetupContext = {
   cwd: process.cwd(),
   config: TEST_CONFIG,
   logger: getLogger(["evjs", "test"]),
+  hasPlugin: () => false,
+  getPluginIRState: () => undefined,
   addWatchFile() {},
 };
 const BEFORE_BUILD_CTX: BeforeBuildContext = {
@@ -65,6 +67,7 @@ const BEFORE_BUILD_CTX: BeforeBuildContext = {
   cwd: CTX.cwd,
   config: CTX.config,
   logger: CTX.logger,
+  hasPlugin: CTX.hasPlugin,
   isRebuild: false,
 };
 const TEST_OUTPUT: BuildOutput = {
@@ -149,6 +152,8 @@ describe("resolveConfig", () => {
       cwd: process.cwd(),
       config,
       logger: getLogger(["evjs", "test"]),
+      hasPlugin: (id) => id === plugin.id,
+      getPluginIRState: () => undefined,
       addWatchFile() {},
     });
   });

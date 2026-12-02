@@ -1164,13 +1164,19 @@ function createEdgeWorkerModule(
     output,
     "Edge deployment BuildOutput",
   );
+  const serverModuleLoaderEntries = serverArtifacts.map((asset) => {
+    const importPath = `${serverAssetPrefix}${encodeArtifactUrlPath(asset)}`;
+    return `  ${JSON.stringify(asset)}: () => import(${JSON.stringify(importPath)}),`;
+  });
 
   return [
     `const serverAssetPrefix = ${JSON.stringify(serverAssetPrefix)};`,
-    `const serverArtifacts = new Set(${JSON.stringify(serverArtifacts)});`,
+    "const serverModuleLoaders = {",
+    ...serverModuleLoaderEntries,
+    "};",
     `globalThis.__EVJS_FRAMEWORK_RUNTIME__ = ${serializeFrameworkRuntimeExpression(frameworkRuntime)};`,
     "globalThis.__EVJS_SERVER_MODULE_LOADER__ = async (asset) => {",
-    "  return normalizeServerModule(await import(resolveServerArtifact(asset)));",
+    "  return normalizeServerModule(await loadServerArtifact(asset));",
     "};",
     serverImportPath
       ? `const serverHandler = unwrapServerHandler(await import(${JSON.stringify(serverImportPath)}));`
@@ -1236,11 +1242,14 @@ function createEdgeWorkerModule(
     "",
     createGeneratedRouteMatcherModule(),
     "",
-    "function resolveServerArtifact(asset) {",
-    "  if (!serverArtifacts.has(asset)) {",
+    "async function loadServerArtifact(asset) {",
+    '  const loader = typeof asset === "string" && Object.prototype.hasOwnProperty.call(serverModuleLoaders, asset)',
+    "    ? serverModuleLoaders[asset]",
+    "    : undefined;",
+    "  if (!loader) {",
     '    throw new Error("[evjs] Server artifact \\"" + String(asset) + "\\" is not declared by BuildOutput.");',
     "  }",
-    '  return serverAssetPrefix + asset.split("/").map(encodeURIComponent).join("/");',
+    "  return loader();",
     "}",
     "",
     "function normalizeServerModule(mod) {",

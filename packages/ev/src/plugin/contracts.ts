@@ -6,6 +6,7 @@ import type {
   BuildEntryPhase,
   BuildEnvironment,
   BuildOutput,
+  BuildPlan,
   ClientContributionRuntime,
   ClientModuleReference,
   ComponentModel,
@@ -14,6 +15,7 @@ import type {
   CoreClientRouteTarget,
   CoreDocumentBootstrap,
   CoreDocumentOwner,
+  CoreGraph,
   CoreNodeProvenance,
   CorePageScope,
   CoreRouteFacets,
@@ -170,6 +172,8 @@ export interface PluginConfigureContext {
   readonly cwd: string;
   /** Extra CLI flags made available to plugins. */
   readonly flags?: DeepReadonly<CliFlags>;
+  /** Check whether a plugin with the given id is installed in this config. */
+  hasPlugin(pluginId: string): boolean;
 }
 
 /** Framework configuration a plugin may change before defaults are resolved. */
@@ -335,6 +339,8 @@ interface PluginBaseContext<TBundlerCfg = unknown> {
   readonly flags?: DeepReadonly<CliFlags>;
   /** Logger plugins can use for framework-scoped messages. */
   readonly logger: Logger;
+  /** Check whether a plugin with the given id is installed in this revision. */
+  hasPlugin(pluginId: string): boolean;
 }
 
 /** Context passed to plugin setup(). */
@@ -342,6 +348,18 @@ export interface PluginSetupContext<TBundlerCfg = unknown>
   extends PluginBaseContext<TBundlerCfg> {
   /** Adds an extra framework-level watch file in dev mode. */
   addWatchFile(file: string): void;
+  /**
+   * Revision-scoped state emitted by this plugin during the winning `emitIR`
+   * pass of this build or dev session. `undefined` when the plugin did not
+   * call `emit.state(...)`.
+   */
+  readonly irState?: unknown;
+  /**
+   * Read revision-scoped IR state emitted by a plugin via `emit.state(...)`
+   * during the same revision. Returns `undefined` when that plugin is not
+   * installed or emitted no state.
+   */
+  getPluginIRState<TState = unknown>(pluginId: string): TState | undefined;
 }
 
 export type CliFlagValue = boolean | string | Array<boolean | string>;
@@ -576,7 +594,7 @@ export interface FrameworkServerAppEntryMetadata {
 }
 
 export interface PluginEmitIRContext<TBundlerCfg = unknown>
-  extends PluginSetupContext<TBundlerCfg> {
+  extends Omit<PluginSetupContext<TBundlerCfg>, "irState"> {
   readonly framework: FrameworkView;
   readonly emit: EmitApi;
   slot<K extends FrameworkSlotName>(name: K): FrameworkSlot<K>;
@@ -588,6 +606,14 @@ export interface EmitApi {
    * execute or compile the original module. Relative filenames use the app root.
    */
   moduleReference(input: ClientModuleReference & { id: string }): void;
+
+  /**
+   * Store revision-scoped state computed during this `emitIR` pass so it is
+   * delivered exclusively to this plugin's `setup(ctx)` hook via `ctx.irState`
+   * (and to downstream plugins declaring a dependency via `getPluginIRState`)
+   * if and only if this revision is selected and activated.
+   */
+  state<TState>(value: TState): void;
 
   module(input: {
     id: string;
@@ -806,6 +832,40 @@ export interface TransformOutputContext<TBundlerCfg = unknown>
 export interface DisposeContext<TBundlerCfg = unknown>
   extends PluginBaseContext<TBundlerCfg> {}
 
+/** Diagnostic emitted by a plugin's `inspect` lifecycle hook. */
+export interface PluginInspectDiagnostic {
+  readonly level: "warning" | "error";
+  readonly code?: string;
+  readonly message: string;
+  readonly file?: string;
+  readonly line?: number;
+  readonly column?: number;
+}
+
+/** Structured contribution returned from a plugin's `inspect` lifecycle hook. */
+export interface PluginInspectContribution {
+  readonly diagnostics?: readonly PluginInspectDiagnostic[];
+  readonly data?: unknown;
+}
+
+/** Read-only context passed to a plugin's `inspect` hook during `ev inspect`. */
+export interface PluginInspectContext<TBundlerCfg = unknown>
+  extends PluginBaseContext<TBundlerCfg> {
+  readonly graph: DeepReadonly<CoreGraph>;
+  readonly buildPlan?: DeepReadonly<BuildPlan>;
+}
+
+type InspectHook<TBundlerCfg> = <
+  TActualBundlerCfg extends TBundlerCfg = TBundlerCfg,
+>(
+  ctx: PluginInspectContext<TActualBundlerCfg>,
+) =>
+  | PluginInspectContribution
+  | undefined
+  | void
+  | Promise<PluginInspectContribution | undefined>
+  | Promise<void>;
+
 type BeforeBuildHook<TBundlerCfg> = <
   TActualBundlerCfg extends TBundlerCfg = TBundlerCfg,
 >(
@@ -926,6 +986,12 @@ export interface PluginHooks<TBundlerCfg = unknown> {
    * isolated snapshot; mutations do not affect later hooks or artifacts.
    */
   afterBuild?: (result: BuildResult) => void | Promise<void>;
+
+  /**
+   * Contribute structured diagnostics and plugin-specific inspection data to
+   * `ev inspect` without running a bundler.
+   */
+  inspect?: InspectHook<TBundlerCfg>;
 
   /**
    * Retire this plugin snapshot after a production build, dev shutdown,

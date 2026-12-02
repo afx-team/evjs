@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { prepareFrameworkIR } from "../src/_internal/build/generated-ir/generated-contributions.js";
+import { createBuildPlan } from "../src/_internal/build/plan/create-build-plan.js";
 import {
   collectClientDevMiddlewares,
   collectPluginCliShortcuts,
@@ -7,6 +9,7 @@ import {
   createPluginConfigView,
   runAfterBuildHooks,
   runBeforeBuildHooks,
+  runConfigureHooks,
   runDevServerReadyHooks,
 } from "../src/_internal/build/plugins/lifecycle.js";
 import { resolveConfig } from "../src/config/index.js";
@@ -23,19 +26,37 @@ import type {
   PluginSetupContext,
 } from "../src/plugin/index.js";
 
+function createTestSetupContext(
+  overrides: Partial<PluginSetupContext> = {},
+): PluginSetupContext {
+  const config = overrides.config ?? resolveConfig();
+  return {
+    mode: "production",
+    cwd: "/project",
+    config,
+    logger: {} as PluginSetupContext["logger"],
+    hasPlugin(pluginId) {
+      return (config?.plugins ?? []).some((plugin) => plugin.id === pluginId);
+    },
+    getPluginIRState() {
+      return undefined;
+    },
+    addWatchFile() {},
+    ...overrides,
+  };
+}
+
 describe("collectPluginHooks", () => {
   it("retires the setup context before disposing a partial plugin snapshot", async () => {
     const events: string[] = [];
     let retired = false;
-    const context = {
+    const context = createTestSetupContext({
       mode: "development",
-      cwd: "/project",
       config: {} as PluginSetupContext["config"],
-      logger: {} as PluginSetupContext["logger"],
       addWatchFile(file: string) {
         if (!retired) events.push(`watch:${file}`);
       },
-    } satisfies PluginSetupContext;
+    });
     const plugins: Plugin[] = [
       {
         id: "first",
@@ -75,13 +96,7 @@ describe("collectPluginHooks", () => {
 
   it("disposes the failing plugin when another returned hook is invalid", async () => {
     const events: string[] = [];
-    const context = {
-      mode: "development",
-      cwd: "/project",
-      config: resolveConfig(),
-      logger: {} as PluginSetupContext["logger"],
-      addWatchFile() {},
-    } satisfies PluginSetupContext;
+    const context = createTestSetupContext({ mode: "development" });
     const plugin: Plugin = {
       id: "invalid-hooks",
       setup() {
@@ -121,13 +136,7 @@ describe("collectPluginHooks", () => {
         return setupResult as never;
       },
     };
-    const context = {
-      mode: "production",
-      cwd: "/project",
-      config: resolveConfig(),
-      logger: {} as PluginSetupContext["logger"],
-      addWatchFile() {},
-    } satisfies PluginSetupContext;
+    const context = createTestSetupContext({ mode: "production" });
 
     await expect(collectPluginHooks([plugin], context)).rejects.toThrow(
       'setup hook returned "dispose" must be an enumerable own data property',
@@ -149,13 +158,7 @@ describe("collectPluginHooks", () => {
         } as never;
       },
     };
-    const context = {
-      mode: "production",
-      cwd: "/project",
-      config: resolveConfig(),
-      logger: {} as PluginSetupContext["logger"],
-      addWatchFile() {},
-    } satisfies PluginSetupContext;
+    const context = createTestSetupContext({ mode: "production" });
 
     await expect(collectPluginHooks([plugin], context)).rejects.toThrow(
       "setup hook returned dispose must be a function",
@@ -165,13 +168,7 @@ describe("collectPluginHooks", () => {
 
   it("allows hooks objects to be reused independently of CLI contributions", async () => {
     const sharedHooks = { beforeBuild() {} };
-    const context = {
-      mode: "production",
-      cwd: "/project",
-      config: resolveConfig(),
-      logger: {} as PluginSetupContext["logger"],
-      addWatchFile() {},
-    } satisfies PluginSetupContext;
+    const context = createTestSetupContext({ mode: "production" });
 
     await expect(
       collectPluginHooks(
@@ -194,13 +191,7 @@ describe("collectPluginHooks", () => {
 
   it("allows the same hooks object to be reused across setup snapshots", async () => {
     const sharedHooks = { beforeBuild() {} };
-    const context = {
-      mode: "production",
-      cwd: "/project",
-      config: resolveConfig(),
-      logger: {} as PluginSetupContext["logger"],
-      addWatchFile() {},
-    } satisfies PluginSetupContext;
+    const context = createTestSetupContext({ mode: "production" });
 
     const plugin: Plugin = {
       id: "reused-hooks",
@@ -261,13 +252,10 @@ describe("collectPluginHooks", () => {
         ],
       },
     });
-    const context = {
+    const context = createTestSetupContext({
       mode: "production",
-      cwd: "/project",
       config,
-      logger: {} as PluginSetupContext["logger"],
-      addWatchFile() {},
-    } satisfies PluginSetupContext;
+    });
 
     const hooks = await collectPluginHooks(config.plugins, context);
     await runBeforeBuildHooks(hooks, context, false);
@@ -352,14 +340,11 @@ describe("collectPluginHooks", () => {
         },
       },
     ];
-    const context = {
+    const context = createTestSetupContext({
       mode: "production",
-      cwd: "/project",
       config: resolveConfig({ plugins }),
       flags: callerFlags,
-      logger: {} as PluginSetupContext["logger"],
-      addWatchFile() {},
-    } satisfies PluginSetupContext;
+    });
 
     const hooks = await collectPluginHooks(plugins, context);
     await runBeforeBuildHooks(hooks, context, false);
@@ -388,13 +373,10 @@ describe("collectPluginHooks", () => {
 });
 
 describe("collectPluginCliShortcuts", () => {
-  const context = {
+  const context = createTestSetupContext({
     mode: "development",
-    cwd: "/project",
     config: {} as PluginSetupContext["config"],
-    logger: {} as PluginSetupContext["logger"],
-    addWatchFile() {},
-  } satisfies PluginSetupContext;
+  });
 
   it("rejects configureShortcuts returned from setup without invoking accessors", async () => {
     let getterCalls = 0;
@@ -571,13 +553,7 @@ describe("runDevServerReadyHooks", () => {
         events.push(`second:${ctx.origin}`);
       },
     };
-    const context = {
-      mode: "development",
-      cwd: "/project",
-      config: resolveConfig(),
-      logger: {} as PluginSetupContext["logger"],
-      addWatchFile() {},
-    } satisfies PluginSetupContext;
+    const context = createTestSetupContext({ mode: "development" });
 
     await runDevServerReadyHooks(
       [first, second],
@@ -598,13 +574,7 @@ describe("runDevServerReadyHooks", () => {
   it("does not start later hooks after the Session signal aborts", async () => {
     const abortController = new AbortController();
     const events: string[] = [];
-    const context = {
-      mode: "development",
-      cwd: "/project",
-      config: resolveConfig(),
-      logger: {} as PluginSetupContext["logger"],
-      addWatchFile() {},
-    } satisfies PluginSetupContext;
+    const context = createTestSetupContext({ mode: "development" });
 
     await runDevServerReadyHooks(
       [
@@ -630,13 +600,7 @@ describe("runDevServerReadyHooks", () => {
   });
 
   it("suggests the supported casing for devServerReady", async () => {
-    const context = {
-      mode: "development",
-      cwd: "/project",
-      config: resolveConfig(),
-      logger: {} as PluginSetupContext["logger"],
-      addWatchFile() {},
-    } satisfies PluginSetupContext;
+    const context = createTestSetupContext({ mode: "development" });
 
     await expect(
       collectPluginHooks(
@@ -658,13 +622,7 @@ describe("collectClientDevMiddlewares", () => {
     const events: string[] = [];
     const firstMiddleware = vi.fn();
     const secondMiddleware = vi.fn();
-    const context = {
-      mode: "development",
-      cwd: "/project",
-      config: resolveConfig(),
-      logger: {} as PluginSetupContext["logger"],
-      addWatchFile() {},
-    } satisfies PluginSetupContext;
+    const context = createTestSetupContext({ mode: "development" });
 
     const middlewares = await collectClientDevMiddlewares(
       [
@@ -696,13 +654,7 @@ describe("collectClientDevMiddlewares", () => {
   });
 
   it("rejects invalid middleware contributions", async () => {
-    const context = {
-      mode: "development",
-      cwd: "/project",
-      config: resolveConfig(),
-      logger: {} as PluginSetupContext["logger"],
-      addWatchFile() {},
-    } satisfies PluginSetupContext;
+    const context = createTestSetupContext({ mode: "development" });
 
     await expect(
       collectClientDevMiddlewares(
@@ -732,5 +684,221 @@ describe("runAfterBuildHooks", () => {
     await runAfterBuildHooks([hook], {} as BuildResult);
 
     expect(observedThis).toBe(hook);
+  });
+});
+
+describe("revision-scoped IR state and hasPlugin", () => {
+  const minimalGraph = {
+    version: 1,
+    applications: {},
+    pages: {},
+    routes: [],
+    documents: [],
+    serverRoutes: [],
+    serverFunctions: [],
+    serverMiddlewares: [],
+    entries: [],
+    plugins: {},
+  } as const;
+
+  it("exposes hasPlugin across configure, emitIR, setup, and late hooks even when plugin descriptors are cloned", async () => {
+    const observed: Record<string, boolean> = {};
+    const helper: Plugin = { id: "helper" };
+    const consumer: Plugin = {
+      id: "consumer",
+      configure(config, ctx) {
+        observed.configureHelper = ctx.hasPlugin("helper");
+        observed.configureMissing = ctx.hasPlugin("missing");
+        return config;
+      },
+      emitIR(ctx) {
+        observed.emitIRHelper = ctx.hasPlugin("helper");
+        observed.emitIRMissing = ctx.hasPlugin("missing");
+      },
+      setup(ctx) {
+        observed.setupHelper = ctx.hasPlugin("helper");
+        observed.setupMissing = ctx.hasPlugin("missing");
+        return {
+          beforeBuild(lateCtx) {
+            observed.beforeBuildHelper = lateCtx.hasPlugin("helper");
+            observed.beforeBuildMissing = lateCtx.hasPlugin("missing");
+          },
+        };
+      },
+    };
+
+    const configured = await runConfigureHooks(
+      { plugins: [helper, consumer] },
+      { mode: "production", cwd: "/project" },
+    );
+    const config = resolveConfig(configured);
+    const setupContext = createTestSetupContext({ config });
+    const prepared = await prepareFrameworkIR({
+      cwd: "/project",
+      mode: "production",
+      config,
+      graph: minimalGraph as never,
+      plan: createBuildPlan(config, minimalGraph as never, {
+        mode: "production",
+      }),
+      plugins: config.plugins,
+      pluginContext: setupContext,
+    });
+    const hooks = await collectPluginHooks(
+      config.plugins,
+      setupContext,
+      undefined,
+      prepared.pluginStates,
+    );
+    await runBeforeBuildHooks(hooks, setupContext, false);
+
+    expect(observed).toEqual({
+      configureHelper: true,
+      configureMissing: false,
+      emitIRHelper: true,
+      emitIRMissing: false,
+      setupHelper: true,
+      setupMissing: false,
+      beforeBuildHelper: true,
+      beforeBuildMissing: false,
+    });
+  });
+
+  it("isolates emit.state per plugin and delivers upstream state via getPluginIRState", async () => {
+    const producerState = { token: "rev-1", map: new Map([["a", 1]]) };
+    const seen: Record<string, unknown> = {};
+    const producer: Plugin = {
+      id: "producer",
+      emitIR(ctx) {
+        ctx.emit.state(producerState);
+      },
+      setup(ctx) {
+        seen.producerOwn = ctx.irState;
+      },
+    };
+    const consumer: Plugin = {
+      id: "consumer",
+      dependencies: ["producer"],
+      emitIR(ctx) {
+        seen.consumerEmitReadProducer = ctx.getPluginIRState("producer");
+        seen.consumerEmitReadMissing = ctx.getPluginIRState("absent");
+        ctx.emit.state({ derived: true });
+      },
+      setup(ctx) {
+        seen.consumerOwn = ctx.irState;
+        seen.consumerSetupReadProducer = ctx.getPluginIRState("producer");
+      },
+    };
+    const bystander: Plugin = {
+      id: "bystander",
+      setup(ctx) {
+        seen.bystanderOwn = ctx.irState;
+      },
+    };
+
+    const config = resolveConfig({ plugins: [producer, consumer, bystander] });
+    const setupContext = createTestSetupContext({ config });
+    const prepared = await prepareFrameworkIR({
+      cwd: "/project",
+      mode: "production",
+      config,
+      graph: minimalGraph as never,
+      plan: createBuildPlan(config, minimalGraph as never, {
+        mode: "production",
+      }),
+      plugins: config.plugins,
+      pluginContext: setupContext,
+    });
+    await collectPluginHooks(
+      config.plugins,
+      setupContext,
+      undefined,
+      prepared.pluginStates,
+    );
+
+    expect(seen.producerOwn).toBe(producerState);
+    expect(seen.consumerEmitReadProducer).toBe(producerState);
+    expect(seen.consumerEmitReadMissing).toBeUndefined();
+    expect(seen.consumerOwn).toEqual({ derived: true });
+    expect(seen.consumerSetupReadProducer).toBe(producerState);
+    expect(seen.bystanderOwn).toBeUndefined();
+  });
+
+  it("rejects duplicate emit.state(), late emit.state(), and out-of-order getPluginIRState()", async () => {
+    const duplicatePlugin: Plugin = {
+      id: "dup",
+      emitIR(ctx) {
+        ctx.emit.state({ first: true });
+        ctx.emit.state({ second: true });
+      },
+    };
+    const dupConfig = resolveConfig({ plugins: [duplicatePlugin] });
+    await expect(
+      prepareFrameworkIR({
+        cwd: "/project",
+        mode: "production",
+        config: dupConfig,
+        graph: minimalGraph as never,
+        plan: createBuildPlan(dupConfig, minimalGraph as never, {
+          mode: "production",
+        }),
+        plugins: dupConfig.plugins,
+        pluginContext: createTestSetupContext({ config: dupConfig }),
+      }),
+    ).rejects.toThrow('Plugin "dup" already called emit.state()');
+
+    let escapedEmitState: ((value: unknown) => void) | undefined;
+    const latePlugin: Plugin = {
+      id: "late",
+      emitIR(ctx) {
+        escapedEmitState = ctx.emit.state;
+      },
+    };
+    const lateConfig = resolveConfig({ plugins: [latePlugin] });
+    await prepareFrameworkIR({
+      cwd: "/project",
+      mode: "production",
+      config: lateConfig,
+      graph: minimalGraph as never,
+      plan: createBuildPlan(lateConfig, minimalGraph as never, {
+        mode: "production",
+      }),
+      plugins: lateConfig.plugins,
+      pluginContext: createTestSetupContext({ config: lateConfig }),
+    });
+    expect(() => escapedEmitState?.({ leaked: true })).toThrow(
+      'Plugin "late" cannot call emit.state() after emitIR() has completed.',
+    );
+
+    const earlyReader: Plugin = {
+      id: "early-reader",
+      emitIR(ctx) {
+        ctx.getPluginIRState("later-producer");
+      },
+    };
+    const laterProducer: Plugin = {
+      id: "later-producer",
+      emitIR(ctx) {
+        ctx.emit.state({ ok: true });
+      },
+    };
+    const orderConfig = resolveConfig({
+      plugins: [earlyReader, laterProducer],
+    });
+    await expect(
+      prepareFrameworkIR({
+        cwd: "/project",
+        mode: "production",
+        config: orderConfig,
+        graph: minimalGraph as never,
+        plan: createBuildPlan(orderConfig, minimalGraph as never, {
+          mode: "production",
+        }),
+        plugins: orderConfig.plugins,
+        pluginContext: createTestSetupContext({ config: orderConfig }),
+      }),
+    ).rejects.toThrow(
+      'Plugin "early-reader" read IR state of "later-producer" before "later-producer" ran emitIR()',
+    );
   });
 });

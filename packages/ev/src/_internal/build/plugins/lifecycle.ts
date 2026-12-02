@@ -1,4 +1,4 @@
-import type { BuildOutput } from "@evjs/shared/manifest";
+import type { BuildOutput, BuildPlan, CoreGraph } from "@evjs/shared/manifest";
 import { type Config, resolvePluginsConfig } from "../../../config/index.js";
 import {
   copyDefinedPluginRuntime,
@@ -21,6 +21,9 @@ import type {
   PluginConfigureContext,
   PluginConfigureInput,
   PluginHooks,
+  PluginInspectContext,
+  PluginInspectContribution,
+  PluginInspectDiagnostic,
   PluginSetupContext,
   TransformOutputContext,
 } from "../../../plugin/index.js";
@@ -181,20 +184,41 @@ function pluginEnforceRank(plugin: PluginOrderDeclaration): number {
   return 1;
 }
 
-export async function collectPluginHooks<TBundlerCfg>(
+export interface PluginHookEntry<TBundlerCfg = unknown> {
+  readonly pluginId: string;
+  readonly hooks: PluginHooks<TBundlerCfg>;
+}
+
+export async function collectPluginHookEntries<TBundlerCfg>(
   plugins: Plugin<TBundlerCfg>[],
   ctx: PluginSetupContext<TBundlerCfg>,
   beforeRollback?: () => void | Promise<void>,
-): Promise<PluginHooks<TBundlerCfg>[]> {
-  const allHooks: PluginHooks<TBundlerCfg>[] = [];
+  pluginStates?: ReadonlyMap<string, unknown>,
+): Promise<PluginHookEntry<TBundlerCfg>[]> {
+  const entries: PluginHookEntry<TBundlerCfg>[] = [];
   const config = createPluginConfigView(ctx.config);
   const flags = snapshotPluginFlags(ctx.flags);
+  const installedPluginIds = new Set<string>();
+  for (const plugin of plugins) installedPluginIds.add(plugin.id);
+  for (const plugin of ctx.config?.plugins ?? []) {
+    installedPluginIds.add(plugin.id);
+  }
+  const hasPlugin = (pluginId: string) => installedPluginIds.has(pluginId);
+  const getPluginIRState = <TState = unknown>(
+    pluginId: string,
+  ): TState | undefined => pluginStates?.get(pluginId) as TState | undefined;
   try {
     for (const plugin of plugins) {
       if (!plugin.setup) continue;
+      const { irState: _ignoredIRState, ...baseContext } = ctx;
       const setupContext = Object.freeze({
-        ...ctx,
+        ...baseContext,
         config,
+        hasPlugin,
+        getPluginIRState,
+        ...(pluginStates?.has(plugin.id)
+          ? { irState: pluginStates.get(plugin.id) }
+          : {}),
         ...(flags === undefined ? {} : { flags }),
       }) as PluginSetupContext<TBundlerCfg>;
       const setupResult = await plugin.setup(setupContext);
@@ -204,10 +228,12 @@ export async function collectPluginHooks<TBundlerCfg>(
       } catch (error) {
         const rollbackHooks =
           captureSetupRollbackHooks<TBundlerCfg>(setupResult);
-        if (rollbackHooks) allHooks.push(rollbackHooks);
+        if (rollbackHooks) {
+          entries.push({ pluginId: plugin.id, hooks: rollbackHooks });
+        }
         throw error;
       }
-      if (hooks) allHooks.push(hooks);
+      if (hooks) entries.push({ pluginId: plugin.id, hooks });
     }
   } catch (error) {
     return rethrowAfterCleanup(
@@ -215,12 +241,31 @@ export async function collectPluginHooks<TBundlerCfg>(
       () =>
         runCleanupTasks([
           ...(beforeRollback ? [beforeRollback] : []),
-          () => runDisposeHooks(allHooks, ctx),
+          () =>
+            runDisposeHooks(
+              entries.map((entry) => entry.hooks),
+              ctx,
+            ),
         ]),
       "[evjs] Plugin setup failed and rollback also failed.",
     );
   }
-  return allHooks;
+  return entries;
+}
+
+export async function collectPluginHooks<TBundlerCfg>(
+  plugins: Plugin<TBundlerCfg>[],
+  ctx: PluginSetupContext<TBundlerCfg>,
+  beforeRollback?: () => void | Promise<void>,
+  pluginStates?: ReadonlyMap<string, unknown>,
+): Promise<PluginHooks<TBundlerCfg>[]> {
+  const entries = await collectPluginHookEntries(
+    plugins,
+    ctx,
+    beforeRollback,
+    pluginStates,
+  );
+  return entries.map((entry) => entry.hooks);
 }
 
 /**
@@ -323,7 +368,9 @@ function throwUnknownPluginHook(pluginId: string, hookName: string): never {
 
 export async function runConfigureHooks<TBundlerCfg>(
   userConfig: Config<TBundlerCfg> | undefined,
-  ctx: PluginConfigureContext,
+  ctx: Omit<PluginConfigureContext, "hasPlugin"> & {
+    readonly hasPlugin?: (pluginId: string) => boolean;
+  },
 ): Promise<Config<TBundlerCfg> | undefined> {
   const clonedConfig = cloneConfigureHookInput(userConfig, true);
   // Use a separate clone graph so aliases elsewhere in raw config cannot
@@ -332,6 +379,8 @@ export async function runConfigureHooks<TBundlerCfg>(
   const resolvedPlugins = resolvePluginsConfig<TBundlerCfg>(installedPlugins);
   shareResolvedPluginApplicationBindings(installedPlugins, resolvedPlugins);
   const plugins = orderPluginsByDependencies(resolvedPlugins);
+  const installedPluginIds = new Set(plugins.map((plugin) => plugin.id));
+  const hasPlugin = (pluginId: string) => installedPluginIds.has(pluginId);
   let config = createConfigureHookInput(clonedConfig);
   const applicationSettingContext =
     createPluginApplicationSettingContext(config);
@@ -346,6 +395,7 @@ export async function runConfigureHooks<TBundlerCfg>(
     const hookInput = config ?? {};
     const configureContext = Object.freeze({
       ...ctx,
+      hasPlugin,
       ...(configureFlags === undefined ? {} : { flags: configureFlags }),
     }) as PluginConfigureContext;
     const nextConfig = await plugin.configure(hookInput, configureContext);
@@ -706,6 +756,94 @@ function resolvePluginCliShortcuts(
   return resolved;
 }
 
+export interface CollectedPluginInspectResult {
+  diagnostics: Array<PluginInspectDiagnostic & { pluginId: string }>;
+  plugins: Record<string, unknown>;
+}
+
+export async function runInspectHooks<TBundlerCfg>(
+  entries: ReadonlyArray<PluginHookEntry<TBundlerCfg>>,
+  ctx: PluginSetupContext<TBundlerCfg>,
+  input: {
+    graph: CoreGraph;
+    buildPlan?: BuildPlan;
+  },
+): Promise<CollectedPluginInspectResult> {
+  const diagnostics: Array<PluginInspectDiagnostic & { pluginId: string }> = [];
+  const plugins: Record<string, unknown> = {};
+
+  for (const entry of entries) {
+    if (!entry.hooks.inspect) continue;
+    const inspectContext = Object.freeze({
+      ...createLatePluginContext(ctx),
+      graph: structuredClone(input.graph),
+      ...(input.buildPlan
+        ? { buildPlan: structuredClone(input.buildPlan) }
+        : {}),
+    }) as PluginInspectContext<TBundlerCfg>;
+    try {
+      const contribution = await entry.hooks.inspect(inspectContext);
+      if (contribution === undefined) continue;
+      if (
+        !contribution ||
+        typeof contribution !== "object" ||
+        Array.isArray(contribution)
+      ) {
+        throw new Error(
+          `[evjs] Plugin "${entry.pluginId}" inspect hook must return an object or undefined.`,
+        );
+      }
+      const typed = contribution as PluginInspectContribution;
+      if (typed.diagnostics !== undefined) {
+        if (!Array.isArray(typed.diagnostics)) {
+          throw new Error(
+            `[evjs] Plugin "${entry.pluginId}" inspect hook diagnostics must be an array.`,
+          );
+        }
+        for (const item of typed.diagnostics) {
+          if (
+            !item ||
+            typeof item !== "object" ||
+            (item.level !== "warning" && item.level !== "error") ||
+            typeof item.message !== "string"
+          ) {
+            throw new Error(
+              `[evjs] Plugin "${entry.pluginId}" inspect hook emitted an invalid diagnostic.`,
+            );
+          }
+          diagnostics.push({
+            pluginId: entry.pluginId,
+            level: item.level,
+            ...(typeof item.code === "string" && item.code
+              ? { code: item.code }
+              : {}),
+            message: item.message,
+            ...(typeof item.file === "string" && item.file
+              ? { file: item.file }
+              : {}),
+            ...(typeof item.line === "number" ? { line: item.line } : {}),
+            ...(typeof item.column === "number" ? { column: item.column } : {}),
+          });
+        }
+      }
+      if (typed.data !== undefined) {
+        plugins[entry.pluginId] = structuredClone(typed.data);
+      }
+    } catch (error) {
+      diagnostics.push({
+        pluginId: entry.pluginId,
+        level: "error",
+        message:
+          error instanceof Error && error.message
+            ? error.message
+            : String(error),
+      });
+    }
+  }
+
+  return { diagnostics, plugins };
+}
+
 export async function runDisposeHooks<TBundlerCfg>(
   hooks: PluginHooks<TBundlerCfg>[],
   ctx: PluginSetupContext<TBundlerCfg>,
@@ -728,12 +866,17 @@ export function createLatePluginContext<TBundlerCfg>(
   ctx: PluginSetupContext<TBundlerCfg>,
 ): TransformOutputContext<TBundlerCfg> {
   const flags = snapshotPluginFlags(ctx.flags);
+  const installedPluginIds = new Set(
+    (ctx.config?.plugins ?? []).map((plugin) => plugin.id),
+  );
   return Object.freeze({
     mode: ctx.mode,
     cwd: ctx.cwd,
     config: createPluginConfigView(ctx.config),
     ...(flags === undefined ? {} : { flags }),
     logger: ctx.logger,
+    hasPlugin:
+      ctx.hasPlugin ?? ((pluginId: string) => installedPluginIds.has(pluginId)),
   }) as TransformOutputContext<TBundlerCfg>;
 }
 

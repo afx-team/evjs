@@ -269,7 +269,7 @@ describe("@evjs/plugin-qiankun runtime", () => {
     expect(win.history.replaceState).toBe(nativeReplaceState);
   });
 
-  it("refreshes scoped history after a host programmatic navigation", async () => {
+  it("syncs scoped history in place after a host programmatic navigation without recreating the router", async () => {
     const originalWindow = Object.getOwnPropertyDescriptor(
       globalThis,
       "window",
@@ -310,6 +310,10 @@ describe("@evjs/plugin-qiankun runtime", () => {
       }
       expect(mountedHistory.location.href).toBe("/catalog");
       const destroyMountedHistory = vi.spyOn(mountedHistory, "destroy");
+      const notifiedLocations: string[] = [];
+      const unsubscribe = mountedHistory.subscribe(({ location }) => {
+        notifiedLocations.push(location.href);
+      });
 
       hostHistory.push("/catalog/details");
       hostHistory.flush();
@@ -318,11 +322,13 @@ describe("@evjs/plugin-qiankun runtime", () => {
 
       await slave.update({});
 
-      expect(updateRuntime).toHaveBeenCalledTimes(2);
-      expect(activeHistory).not.toBe(mountedHistory);
-      expect(activeHistory?.location.href).toBe("/catalog/details");
-      expect(destroyMountedHistory).toHaveBeenCalledTimes(1);
+      expect(updateRuntime).toHaveBeenCalledTimes(1);
+      expect(activeHistory).toBe(mountedHistory);
+      expect(mountedHistory.location.href).toBe("/catalog/details");
+      expect(notifiedLocations).toEqual(["/catalog/details"]);
+      expect(destroyMountedHistory).not.toHaveBeenCalled();
 
+      unsubscribe();
       await slave.unmount();
     } finally {
       hostHistory.destroy();

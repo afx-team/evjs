@@ -5,6 +5,7 @@ import http, {
 } from "node:http";
 import https from "node:https";
 import type { Socket } from "node:net";
+import type { Duplex } from "node:stream";
 import {
   reserveClientDevMiddlewareUpstreamPort,
   resolveClientDevMiddlewareTlsCredentials,
@@ -39,6 +40,51 @@ interface GatewayRequest {
 
 const DRAIN_TIMEOUT_MS = 10_000;
 
+function createUpstreamHttpHeaders(
+  headers: IncomingMessage["headers"],
+): IncomingMessage["headers"] {
+  const forwarded: IncomingMessage["headers"] = {};
+  const connectionTokens = new Set<string>();
+  const rawConnection = headers.connection;
+  if (typeof rawConnection === "string") {
+    for (const token of rawConnection.split(",")) {
+      const normalized = token.trim().toLowerCase();
+      if (normalized) connectionTokens.add(normalized);
+    }
+  }
+  for (const [key, value] of Object.entries(headers)) {
+    const lower = key.toLowerCase();
+    if (
+      lower === "connection" ||
+      lower === "keep-alive" ||
+      connectionTokens.has(lower)
+    ) {
+      continue;
+    }
+    forwarded[key] = value;
+  }
+  return forwarded;
+}
+
+function formatRawHttpResponseHead(
+  upstream: IncomingMessage,
+  fallbackStatusCode: number,
+  fallbackStatusMessage: string,
+): string {
+  const version = upstream.httpVersion || "1.1";
+  const statusCode = upstream.statusCode ?? fallbackStatusCode;
+  const statusMessage =
+    upstream.statusMessage ||
+    http.STATUS_CODES[statusCode] ||
+    fallbackStatusMessage;
+  let raw = `HTTP/${version} ${statusCode} ${statusMessage}\r\n`;
+  for (let i = 0; i < upstream.rawHeaders.length; i += 2) {
+    raw += `${upstream.rawHeaders[i]}: ${upstream.rawHeaders[i + 1]}\r\n`;
+  }
+  raw += "\r\n";
+  return raw;
+}
+
 /** Keep one API listener across child replacements, without replaying requests. */
 export async function startDevServerGateway(
   options: StartDevServerGatewayOptions,
@@ -57,6 +103,7 @@ export async function startDevServerGateway(
   let closePromise: Promise<void> | undefined;
   const pending = new Set<GatewayRequest>();
   const active = new Set<GatewayRequest>();
+  const tunnels = new Set<GatewayRequest>();
   let drain:
     | {
         promise: Promise<void>;
@@ -65,15 +112,42 @@ export async function startDevServerGateway(
       }
     | undefined;
   const sockets = new Set<Socket>();
+  let upstreamAgent: http.Agent | https.Agent | undefined;
   let rejectFailure!: (error: unknown) => void;
   const failure = new Promise<never>((_resolve, reject) => {
     rejectFailure = reject;
   });
   void failure.catch(() => {});
 
+  const getUpstreamAgent = (): http.Agent | https.Agent => {
+    if (!upstreamAgent) {
+      upstreamAgent = tls
+        ? new https.Agent({
+            keepAlive: true,
+            maxSockets: 64,
+            maxFreeSockets: 16,
+            keepAliveMsecs: 1_000,
+          })
+        : new http.Agent({
+            keepAlive: true,
+            maxSockets: 64,
+            maxFreeSockets: 16,
+            keepAliveMsecs: 1_000,
+          });
+    }
+    return upstreamAgent;
+  };
+
+  const resetUpstreamAgent = () => {
+    if (!upstreamAgent) return;
+    upstreamAgent.destroy();
+    upstreamAgent = undefined;
+  };
+
   const settleDrain = (error?: Error) => {
     if (!drain) return;
     clearTimeout(drain.timer);
+    if (!error) resetUpstreamAgent();
     drain.settle(error);
     drain = undefined;
   };
@@ -136,8 +210,8 @@ export async function startDevServerGateway(
             port: upstreamPort,
             method: request.method,
             path: request.url,
-            headers: request.headers,
-            agent: false,
+            headers: createUpstreamHttpHeaders(request.headers),
+            agent: getUpstreamAgent(),
             ...(tls ? { rejectUnauthorized: false } : {}),
           },
           (upstream) => {
@@ -182,11 +256,158 @@ export async function startDevServerGateway(
     sockets.add(socket);
     socket.once("close", () => sockets.delete(socket));
   });
-  server.on("upgrade", (_request, socket) => {
-    socket.end(
-      "HTTP/1.1 501 Not Implemented\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
-    );
-  });
+  if (tls) {
+    server.on("secureConnection", (socket: Socket) => {
+      sockets.add(socket);
+      socket.once("close", () => sockets.delete(socket));
+    });
+  }
+  server.on(
+    "upgrade",
+    (request: IncomingMessage, clientSocket: Duplex, head: Buffer) => {
+      let settled = false;
+      let responseStarted = false;
+      let proxyRequest: ClientRequest | undefined;
+      let proxyResponse: IncomingMessage | undefined;
+      let upstreamSocket: Duplex | undefined;
+
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        pending.delete(exchange);
+        active.delete(exchange);
+        tunnels.delete(exchange);
+        clientSocket.off("close", cancel);
+        clientSocket.off("error", cancel);
+        upstreamSocket?.off("close", cancel);
+        upstreamSocket?.off("error", cancel);
+        if (active.size === 0) settleDrain();
+      };
+
+      const destroyProxy = () => {
+        proxyRequest?.destroy();
+        proxyResponse?.destroy();
+        upstreamSocket?.destroy();
+      };
+
+      const cancel = () => {
+        if (settled) return;
+        if (upstreamSocket) {
+          clientSocket.unpipe(upstreamSocket);
+          upstreamSocket.unpipe(clientSocket);
+        }
+        destroyProxy();
+        clientSocket.destroy();
+        finish();
+      };
+
+      const unavailable = (error: unknown) => {
+        if (settled) return;
+        if (
+          responseStarted ||
+          clientSocket.destroyed ||
+          !clientSocket.writable
+        ) {
+          clientSocket.destroy();
+        } else {
+          responseStarted = true;
+          const body = `[evjs] Development API server unavailable: ${error instanceof Error ? error.message : String(error)}`;
+          const bodyLength = Buffer.byteLength(body);
+          clientSocket.end(
+            `HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: ${bodyLength}\r\n\r\n${body}`,
+            () => {
+              if (!clientSocket.destroyed) clientSocket.destroy();
+            },
+          );
+        }
+        finish();
+        destroyProxy();
+      };
+
+      const exchange: GatewayRequest = {
+        cancel,
+        unavailable,
+        forward() {
+          if (settled) return;
+          pending.delete(exchange);
+          active.add(exchange);
+          const send = tls ? https.request : http.request;
+          proxyRequest = send({
+            hostname: "127.0.0.1",
+            port: upstreamPort,
+            method: request.method,
+            path: request.url,
+            headers: request.headers,
+            agent: false,
+            ...(tls ? { rejectUnauthorized: false } : {}),
+          });
+          proxyRequest.once("error", unavailable);
+          proxyRequest.once(
+            "upgrade",
+            (upstream, socket, upstreamHead: Buffer) => {
+              upstreamSocket = socket;
+              if (settled || state === "suspended" || state === "closed") {
+                cancel();
+                return;
+              }
+              active.delete(exchange);
+              tunnels.add(exchange);
+              if (active.size === 0) settleDrain();
+
+              responseStarted = true;
+              clientSocket.write(
+                formatRawHttpResponseHead(upstream, 101, "Switching Protocols"),
+              );
+              if (upstreamHead.length > 0) clientSocket.write(upstreamHead);
+              if (head.length > 0) socket.write(head);
+
+              socket.once("close", cancel);
+              socket.once("error", cancel);
+              clientSocket.pipe(socket);
+              socket.pipe(clientSocket);
+              clientSocket.resume();
+            },
+          );
+          proxyRequest.once("response", (upstream) => {
+            proxyResponse = upstream;
+            if (settled) {
+              upstream.destroy();
+              return;
+            }
+            responseStarted = true;
+            clientSocket.write(
+              formatRawHttpResponseHead(upstream, 502, "Bad Gateway"),
+            );
+            upstream.once("end", () => {
+              clientSocket.end(() => {
+                if (!clientSocket.destroyed) clientSocket.destroy();
+              });
+              finish();
+            });
+            upstream.once("error", unavailable);
+            upstream.once("aborted", () => {
+              unavailable(new Error("The API upgrade ended prematurely."));
+            });
+            upstream.pipe(clientSocket);
+          });
+          proxyRequest.end();
+        },
+      };
+
+      clientSocket.once("close", cancel);
+      clientSocket.once("error", cancel);
+      if (state === "ready") {
+        exchange.forward();
+      } else if (state === "failed") {
+        unavailable(unavailableReason);
+      } else if (state === "closed") {
+        cancel();
+      } else {
+        clientSocket.pause();
+        pending.add(exchange);
+      }
+    },
+  );
   const fail = (error: unknown) => {
     if (state === "closed") return;
     state = "failed";
@@ -214,6 +435,8 @@ export async function startDevServerGateway(
     );
     for (const exchange of pending) exchange.cancel();
     for (const exchange of active) exchange.cancel();
+    for (const tunnel of tunnels) tunnel.cancel();
+    resetUpstreamAgent();
     closePromise = new Promise<void>((resolve, reject) => {
       server.close((error) => {
         if (
@@ -259,7 +482,11 @@ export async function startDevServerGateway(
           );
         }
         state = "suspended";
-        if (active.size === 0) return Promise.resolve();
+        for (const tunnel of tunnels) tunnel.cancel();
+        if (active.size === 0) {
+          resetUpstreamAgent();
+          return Promise.resolve();
+        }
         if (!drain) {
           let settle!: (error?: Error) => void;
           const promise = new Promise<void>((resolve, reject) => {

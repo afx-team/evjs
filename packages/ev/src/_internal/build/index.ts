@@ -36,6 +36,18 @@ export {
 } from "./bundler/contracts.js";
 export { assertBundlerEmittedFiles } from "./bundler/output-files.js";
 export {
+  assertBundlerServerJavaScriptInventory,
+  type BundlerStatsAssetLike,
+  type BundlerStatsEntrypointLike,
+  type BundlerStatsLike,
+  cloneEntryAssetGroups,
+  isJavaScriptStatsAsset,
+  normalizeStatsAssetName,
+  readBundlerEmittedFiles,
+  readBundlerEntrypointAssets,
+  readStatsAssetName,
+} from "./bundler/stats-utils.js";
+export {
   type BuildOptions,
   build,
   type DevOptions,
@@ -135,7 +147,10 @@ export type {
   CreateBuildPlanOptions,
 } from "./plan/index.js";
 export { createBuildPlan, diffBuildPlan } from "./plan/index.js";
-export { createPluginConfigView } from "./plugins/lifecycle.js";
+export {
+  createPluginConfigView,
+  runConfigureHooks,
+} from "./plugins/lifecycle.js";
 export type {
   PluginSettingsRegistry,
   PluginSettingsResolutionSession,

@@ -276,18 +276,21 @@ function clientRouteCanMatchReservedEndpoint(
     fixedSegments.length,
     endpointSegments.length,
   );
+  let matchedStaticSegment = false;
   for (let index = 0; index < comparedLength; index++) {
     const routeSegment = fixedSegments[index];
     const endpointSegment = endpointSegments[index];
-    if (
-      routeSegment?.kind === "static" &&
-      (endpointSegment === undefined ||
-        !staticRouteSegmentsEqual(routeSegment.value, endpointSegment))
-    ) {
-      return false;
+    if (routeSegment?.kind === "static") {
+      if (
+        endpointSegment === undefined ||
+        !staticRouteSegmentsEqual(routeSegment.value, endpointSegment)
+      ) {
+        return false;
+      }
+      matchedStaticSegment = true;
     }
   }
-  return true;
+  return matchedStaticSegment || endpointSegments.length === 0;
 }
 
 function splitPathSegments(pathname: string): string[] {

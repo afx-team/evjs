@@ -1457,6 +1457,7 @@ describe("definePlugin and pluginOptions", () => {
       {
         cwd: process.cwd(),
         mode: "production",
+        hasPlugin: () => false,
       },
     );
 

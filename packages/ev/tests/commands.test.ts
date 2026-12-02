@@ -1604,6 +1604,72 @@ describe("prepareFrameworkBuild", () => {
     );
   });
 
+  it("skips rewriting unchanged .ev files and incrementally removes stale files on republish", async () => {
+    const cwd = await createProject();
+    const initialImage = {
+      files: [
+        { file: "entries/app.ts", source: "export const app = 1;\n" },
+        { file: "entries/shared.ts", source: "export const shared = true;\n" },
+      ],
+      manifest: '{"version":1}\n',
+    };
+    await publishFrameworkIR(cwd, initialImage);
+
+    const writesOnIdentical: string[] = [];
+    const originalWriteFile = fsPromises.writeFile.bind(fsPromises);
+    let writeSpy = vi.spyOn(fsPromises, "writeFile").mockImplementation((async (
+      ...args: Parameters<typeof fsPromises.writeFile>
+    ) => {
+      writesOnIdentical.push(path.resolve(String(args[0])));
+      return originalWriteFile(...args);
+    }) as typeof fsPromises.writeFile);
+    try {
+      await publishFrameworkIR(cwd, initialImage);
+    } finally {
+      writeSpy.mockRestore();
+    }
+    expect(writesOnIdentical).toEqual([]);
+
+    const staleFile = path.join(cwd, ".ev", "stale-dir", "obsolete.ts");
+    await fsPromises.mkdir(path.dirname(staleFile), { recursive: true });
+    await fsPromises.writeFile(
+      staleFile,
+      "export const stale = true;\n",
+      "utf-8",
+    );
+
+    const updatedImage = {
+      files: [
+        { file: "entries/app.ts", source: "export const app = 2;\n" },
+        { file: "entries/shared.ts", source: "export const shared = true;\n" },
+      ],
+      manifest: '{"version":1}\n',
+    };
+    const writesOnPartial: string[] = [];
+    writeSpy = vi.spyOn(fsPromises, "writeFile").mockImplementation((async (
+      ...args: Parameters<typeof fsPromises.writeFile>
+    ) => {
+      writesOnPartial.push(path.resolve(String(args[0])));
+      return originalWriteFile(...args);
+    }) as typeof fsPromises.writeFile);
+    try {
+      await publishFrameworkIR(cwd, updatedImage);
+    } finally {
+      writeSpy.mockRestore();
+    }
+
+    expect(writesOnPartial).toEqual([
+      path.resolve(cwd, ".ev", "entries/app.ts"),
+      path.join(cwd, ".ev", "manifest.json"),
+    ]);
+    await expect(fsPromises.access(staleFile)).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+    await expect(
+      fsPromises.access(path.dirname(staleFile)),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
   it("projects Page wrappers into SPA routes in deterministic nesting order", async () => {
     const cwd = await createProject();
     await writeFile(

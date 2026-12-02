@@ -2634,6 +2634,23 @@ describe("canonical CoreGraph and BuildPlan integration", () => {
       const graph = replacePageRoutePattern(analysis.graph, "index", segments);
       expect(() => createBuildPlan(config, graph)).not.toThrow();
     }
+
+    const pureDynamicClientPatterns: CoreGraph["routes"][number]["pattern"]["segments"][] =
+      [
+        [{ kind: "splat", name: "_splat" }],
+        [
+          { kind: "param", name: "org" },
+          { kind: "param", name: "repo" },
+        ],
+        [
+          { kind: "param", name: "org" },
+          { kind: "splat", name: "_splat" },
+        ],
+      ];
+    for (const segments of pureDynamicClientPatterns) {
+      const graph = replacePageRoutePattern(analysis.graph, "index", segments);
+      expect(() => createBuildPlan(config, graph)).not.toThrow();
+    }
   });
 
   it("does not reserve inactive RSC and PPR runtime endpoints", async () => {

@@ -64,6 +64,7 @@ export interface StartDevSessionOptions<TBundlerCfg> {
   readonly flags?: PluginSetupContext<TBundlerCfg>["flags"];
   readonly graph: CoreGraph;
   readonly plan: BuildPlan;
+  readonly pluginStates?: ReadonlyMap<string, unknown>;
   readonly registerExitCleanup: (cleanup: () => void) => () => void;
   readonly registerWatchFile: (file: string) => void;
 }
@@ -107,12 +108,21 @@ export async function startDevSession<TBundlerCfg>(
   let pluginContextRetired = false;
   let activationPromise: Promise<void> | undefined;
 
+  const installedPluginIds = new Set(
+    options.config.plugins.map((plugin) => plugin.id),
+  );
   const pluginContext: MutablePluginSetupContext<TBundlerCfg> = {
     mode: "development",
     cwd: options.cwd,
     config: options.config,
     flags: options.flags,
     logger,
+    hasPlugin(pluginId) {
+      return installedPluginIds.has(pluginId);
+    },
+    getPluginIRState<TState = unknown>(pluginId: string): TState | undefined {
+      return options.pluginStates?.get(pluginId) as TState | undefined;
+    },
     addWatchFile(file) {
       if (pluginContextRetired || closing) return;
       options.registerWatchFile(path.resolve(options.cwd, file));
@@ -125,6 +135,7 @@ export async function startDevSession<TBundlerCfg>(
     () => {
       pluginContextRetired = true;
     },
+    options.pluginStates,
   );
 
   const expectedApiExits = new WeakSet<ApiProcess>();

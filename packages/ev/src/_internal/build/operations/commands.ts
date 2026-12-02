@@ -300,12 +300,20 @@ async function prepareInternalFrameworkBuild<TBundlerCfg = unknown>(
     applicationSettings: applicationPluginSettings,
   } = resolvePluginSettingsState(config);
   const pluginWatchFiles = new Set<string>();
+  const installedPluginIds = new Set(config.plugins.map((plugin) => plugin.id));
+  let resolvedPluginStates: ReadonlyMap<string, unknown> = new Map();
   const pluginContext: MutablePluginSetupContext<TBundlerCfg> = {
     mode,
     cwd,
     config,
     flags,
     logger,
+    hasPlugin(pluginId) {
+      return installedPluginIds.has(pluginId);
+    },
+    getPluginIRState<TState = unknown>(pluginId: string): TState | undefined {
+      return resolvedPluginStates.get(pluginId) as TState | undefined;
+    },
     addWatchFile(file) {
       pluginWatchFiles.add(path.resolve(cwd, file));
     },
@@ -320,7 +328,7 @@ async function prepareInternalFrameworkBuild<TBundlerCfg = unknown>(
 
   try {
     validateHtmlTemplates(cwd, config);
-    const { analysis, generatedIR, plan } =
+    const { analysis, generatedIR, plan, pluginStates } =
       await analyzeAndMaterializeFrameworkIR({
         cwd,
         mode,
@@ -331,13 +339,19 @@ async function prepareInternalFrameworkBuild<TBundlerCfg = unknown>(
         plan: options.plan,
         onAnalysis: reportGraphDiagnostics,
       });
+    resolvedPluginStates = pluginStates;
     await publishFrameworkRevision({
       cwd,
       generatedIR,
       graph: analysis.graph,
       syncRouteTypes: config.routing !== undefined,
     });
-    hooks = await collectPluginHooks(config.plugins, pluginContext);
+    hooks = await collectPluginHooks(
+      config.plugins,
+      pluginContext,
+      undefined,
+      pluginStates,
+    );
     return {
       cwd,
       mode,

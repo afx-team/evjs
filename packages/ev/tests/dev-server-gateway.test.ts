@@ -1,5 +1,7 @@
 import { once } from "node:events";
+import http from "node:http";
 import https from "node:https";
+import type { Duplex } from "node:stream";
 import { serve } from "@evjs/server/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { startDevServerGateway } from "../src/_internal/build/dev/server-gateway.js";
@@ -206,6 +208,242 @@ describe("development API server gateway", () => {
       request.once("error", reject);
     });
     expect(result).toBe("https://mobile.example:8443/path?query=1");
+  });
+
+  it("reuses upstream keep-alive connections and resets the pool across suspend/resume", async () => {
+    const abort = new AbortController();
+    const gateway = await startDevServerGateway({
+      cwd: process.cwd(),
+      port: 0,
+      https: false,
+      signal: abort.signal,
+    });
+    let connectionCount = 0;
+    const upstream = http.createServer((_req, res) => {
+      res.end("ok");
+    });
+    upstream.on("connection", () => {
+      connectionCount += 1;
+    });
+    await new Promise<void>((resolve) =>
+      upstream.listen(gateway.upstreamPort, "127.0.0.1", () => resolve()),
+    );
+    cleanups.push(async () => {
+      abort.abort();
+      await gateway.close();
+      upstream.closeAllConnections();
+      await new Promise<void>((resolve) => upstream.close(() => resolve()));
+    });
+
+    gateway.resume();
+    for (let i = 0; i < 4; i += 1) {
+      const response = await fetch(gateway.origin);
+      expect(await response.text()).toBe("ok");
+    }
+    expect(connectionCount).toBe(1);
+
+    await gateway.suspend();
+    gateway.resume();
+    const afterResume = await fetch(gateway.origin);
+    expect(await afterResume.text()).toBe("ok");
+    expect(connectionCount).toBe(2);
+  });
+
+  it("forwards HTTP WebSocket upgrades bidirectionally and tears down tunnels on suspend", async () => {
+    const abort = new AbortController();
+    const gateway = await startDevServerGateway({
+      cwd: process.cwd(),
+      port: 0,
+      https: false,
+      signal: abort.signal,
+      drainTimeoutMs: 5_000,
+    });
+    const upstreamSockets = new Set<Duplex>();
+    const upstream = http.createServer((_req, res) => {
+      res.writeHead(426).end("upgrade required");
+    });
+    upstream.on("upgrade", (req, socket: Duplex, head: Buffer) => {
+      upstreamSockets.add(socket);
+      socket.once("close", () => upstreamSockets.delete(socket));
+      socket.once("end", () => socket.end());
+      if (req.url === "/reject") {
+        socket.end(
+          "HTTP/1.1 401 Unauthorized\r\nContent-Length: 6\r\nConnection: close\r\n\r\ndenied",
+          () => socket.destroy(),
+        );
+        return;
+      }
+      socket.write(
+        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nX-Echo-Path: " +
+          (req.url ?? "/") +
+          "\r\n\r\n",
+      );
+      if (head.length > 0) socket.write(`head:${head.toString("utf-8")}|`);
+      socket.on("data", (chunk) => {
+        socket.write(`echo:${chunk.toString("utf-8")}`);
+      });
+    });
+    await new Promise<void>((resolve) =>
+      upstream.listen(gateway.upstreamPort, "127.0.0.1", () => resolve()),
+    );
+    cleanups.push(async () => {
+      abort.abort();
+      await gateway.close();
+      for (const socket of upstreamSockets) socket.destroy();
+      upstream.closeAllConnections();
+      await new Promise<void>((resolve) => upstream.close(() => resolve()));
+    });
+
+    // Queue an upgrade while suspended, then release via resume().
+    const port = Number(new URL(gateway.origin).port);
+    const queuedUpgrade = new Promise<{
+      statusCode: number | undefined;
+      echoPath: string | string[] | undefined;
+      socket: Duplex;
+      initial: Buffer;
+    }>((resolve, reject) => {
+      const req = http.request({
+        hostname: "127.0.0.1",
+        port,
+        path: "/ws?room=alpha",
+        headers: {
+          Connection: "Upgrade",
+          Upgrade: "websocket",
+        },
+      });
+      req.once("error", reject);
+      req.once("upgrade", (res, socket, head) => {
+        resolve({
+          statusCode: res.statusCode,
+          echoPath: res.headers["x-echo-path"],
+          socket,
+          initial: head,
+        });
+      });
+      req.end();
+    });
+
+    await delay();
+    gateway.resume();
+    const { statusCode, echoPath, socket } = await queuedUpgrade;
+    expect(statusCode).toBe(101);
+    expect(echoPath).toBe("/ws?room=alpha");
+
+    const reply = await new Promise<string>((resolve, reject) => {
+      socket.once("error", reject);
+      socket.once("data", (chunk) => resolve(chunk.toString("utf-8")));
+      socket.write("ping");
+    });
+    expect(reply).toBe("echo:ping");
+
+    // Non-101 upstream rejection is relayed verbatim.
+    const rejected = await new Promise<{ statusCode: number; body: string }>(
+      (resolve, reject) => {
+        const req = http.request({
+          hostname: "127.0.0.1",
+          port,
+          path: "/reject",
+          headers: { Connection: "Upgrade", Upgrade: "websocket" },
+        });
+        req.once("error", reject);
+        req.once("response", (res) => {
+          let body = "";
+          res.on("data", (chunk) => (body += chunk));
+          res.once("end", () =>
+            resolve({ statusCode: res.statusCode ?? 0, body }),
+          );
+        });
+        req.end();
+      },
+    );
+    expect(rejected).toEqual({ statusCode: 401, body: "denied" });
+
+    // suspend() tears down active tunnels immediately without waiting drainTimeoutMs (5s).
+    const closed = new Promise<void>((resolve) => {
+      socket.once("close", () => resolve());
+    });
+    const startedAt = Date.now();
+    await gateway.suspend();
+    await closed;
+    expect(Date.now() - startedAt).toBeLessThan(1_000);
+
+    // Failed gateway replies 503 to upgrade requests.
+    gateway.fail(new Error("ws upstream down"));
+    const failedUpgrade = await new Promise<{
+      statusCode: number;
+      body: string;
+    }>((resolve, reject) => {
+      const req = http.request({
+        hostname: "127.0.0.1",
+        port,
+        path: "/ws",
+        headers: { Connection: "Upgrade", Upgrade: "websocket" },
+      });
+      req.once("error", reject);
+      req.once("response", (res) => {
+        let body = "";
+        res.on("data", (chunk) => (body += chunk));
+        res.once("end", () =>
+          resolve({ statusCode: res.statusCode ?? 0, body }),
+        );
+      });
+      req.end();
+    });
+    expect(failedUpgrade.statusCode).toBe(503);
+    expect(failedUpgrade.body).toContain("ws upstream down");
+  });
+
+  it("forwards HTTPS (wss) upgrades over TLS", async () => {
+    const abort = new AbortController();
+    const gateway = await startDevServerGateway({
+      cwd: process.cwd(),
+      port: 0,
+      https: TEST_TLS,
+      signal: abort.signal,
+    });
+    const upstream = https.createServer(TEST_TLS, (_req, res) => {
+      res.writeHead(426).end();
+    });
+    upstream.on("upgrade", (_req, socket: Duplex) => {
+      socket.write(
+        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n",
+      );
+      socket.on("data", (chunk) => {
+        socket.write(`tls:${chunk.toString("utf-8")}`);
+      });
+    });
+    await new Promise<void>((resolve) =>
+      upstream.listen(gateway.upstreamPort, "127.0.0.1", () => resolve()),
+    );
+    cleanups.push(async () => {
+      abort.abort();
+      await gateway.close();
+      upstream.closeAllConnections();
+      await new Promise<void>((resolve) => upstream.close(() => resolve()));
+    });
+
+    gateway.resume();
+    const port = Number(new URL(gateway.origin).port);
+    const socket = await new Promise<Duplex>((resolve, reject) => {
+      const req = https.request({
+        hostname: "127.0.0.1",
+        port,
+        path: "/secure-ws",
+        headers: { Connection: "Upgrade", Upgrade: "websocket" },
+        rejectUnauthorized: false,
+      });
+      req.once("error", reject);
+      req.once("upgrade", (_res, upgradedSocket) => resolve(upgradedSocket));
+      req.end();
+    });
+
+    const reply = await new Promise<string>((resolve, reject) => {
+      socket.once("error", reject);
+      socket.once("data", (chunk) => resolve(chunk.toString("utf-8")));
+      socket.write("hello");
+    });
+    expect(reply).toBe("tls:hello");
+    socket.destroy();
   });
 });
 

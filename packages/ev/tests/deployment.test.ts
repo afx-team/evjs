@@ -49,6 +49,8 @@ describe("createDeploymentArtifact", () => {
       cwd: "/project",
       config: {} as PluginSetupContext["config"],
       logger: {} as PluginSetupContext["logger"],
+      hasPlugin: () => false,
+      getPluginIRState: () => undefined,
       addWatchFile() {},
     } satisfies PluginSetupContext;
 
@@ -544,6 +546,8 @@ describe("createDeploymentArtifact", () => {
       cwd: "/project",
       config: {} as PluginSetupContext["config"],
       logger: {} as PluginSetupContext["logger"],
+      hasPlugin: () => false,
+      getPluginIRState: () => undefined,
       addWatchFile() {},
     } satisfies PluginSetupContext;
 
@@ -580,7 +584,11 @@ describe("createDeploymentArtifact", () => {
       'const serverAssetPrefix = "./backend/";',
     );
     expect(edgeFiles.workerModule).toContain(
-      "await import(resolveServerArtifact(asset))",
+      '"server.js": () => import("./backend/server.js"),',
+    );
+    expect(edgeFiles.workerModule).toContain("await loadServerArtifact(asset)");
+    expect(edgeFiles.workerModule).not.toContain(
+      "await import(resolveServerArtifact",
     );
     expect(edgeFiles.workerModule).toContain(
       'await import("./backend/server.js")',
@@ -628,7 +636,7 @@ describe("createDeploymentArtifact", () => {
       'const staticFallback = "pages/%252e%252e/home%23shell.html";',
     );
     expect(edgeFiles.workerModule).toContain(
-      'asset.split("/").map(encodeURIComponent).join("/")',
+      '"%2e%2e/server#entry.js": () => import("./%252e%252e%23backend/%252e%252e/server%23entry.js"),',
     );
     expect(staticFiles.redirects).toContain(
       "/app /pages/%252e%252e/home%23shell.html 200",

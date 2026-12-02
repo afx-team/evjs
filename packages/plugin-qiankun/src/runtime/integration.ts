@@ -515,18 +515,21 @@ export function createQiankunSlaveLifecycles(options: {
       nextProjection.history,
       previousProjection.history,
     );
-    const refreshScopedHistory = shouldRefreshScopedHistory(
-      nextProjection.history.type,
-      scopedHistory,
-    );
-    const nextScopedHistory =
-      historyChanged || refreshScopedHistory
-        ? createScopedSlaveHistory(nextProjection.history.type)
-        : scopedHistory;
+    const needsScopedHistoryCreation =
+      historyChanged ||
+      (nextProjection.history.type !== "memory" &&
+        typeof globalThis.window !== "undefined" &&
+        !scopedHistory);
+    const shouldSyncExistingScopedHistory =
+      !needsScopedHistoryCreation &&
+      shouldRefreshScopedHistory(nextProjection.history.type, scopedHistory);
+    const nextScopedHistory = needsScopedHistoryCreation
+      ? createScopedSlaveHistory(nextProjection.history.type)
+      : scopedHistory;
     const updateOptions = createSlaveRuntimeProjectionUpdate(
       previousProjection,
       nextProjection,
-      historyChanged || refreshScopedHistory ? nextScopedHistory : undefined,
+      needsScopedHistoryCreation ? nextScopedHistory : undefined,
     );
     if (updateOptions) {
       const update = resolveRequiredSlavePagesAppUpdate(loadedEntryModule);
@@ -543,6 +546,9 @@ export function createQiankunSlaveLifecycles(options: {
       }
       scopedHistory = nextScopedHistory;
       runtimeProjection = nextProjection;
+    }
+    if (shouldSyncExistingScopedHistory && scopedHistory) {
+      syncScopedSlaveHistory(scopedHistory);
     }
     await runtime.afterUpdate?.(props, context);
   }
@@ -1090,6 +1096,8 @@ function createSlaveRuntimeProjectionUpdate(
   return Object.keys(updateOptions).length > 0 ? updateOptions : undefined;
 }
 
+const scopedSlaveHistorySyncers = new WeakMap<RouterHistory, () => void>();
+
 /**
  * Create a browser-backed history whose TanStack method interception is scoped
  * to the slave instead of replacing the host's global history methods.
@@ -1100,10 +1108,22 @@ export function createQiankunSlaveHistory(
   type: Exclude<QiankunHistoryType, "memory">,
   win: Window = globalThis.window,
 ): RouterHistory {
-  const scopedWindow = createScopedHistoryWindow(win);
-  return type === "hash"
-    ? createHashHistory({ window: scopedWindow })
-    : createBrowserHistory({ window: scopedWindow });
+  const { scopedWindow, syncLocation } = createScopedHistoryWindow(win);
+  const history =
+    type === "hash"
+      ? createHashHistory({ window: scopedWindow })
+      : createBrowserHistory({ window: scopedWindow });
+  scopedSlaveHistorySyncers.set(history, syncLocation);
+  return history;
+}
+
+function syncScopedSlaveHistory(history: RouterHistory): void {
+  const syncLocation = scopedSlaveHistorySyncers.get(history);
+  if (syncLocation) {
+    syncLocation();
+    return;
+  }
+  history.notify({ type: "REPLACE" });
 }
 
 function createScopedSlaveHistory(
@@ -1143,6 +1163,7 @@ function readWindowHistoryHref(
 }
 
 function createScopedHistoryWindow(win: Window) {
+  let syncingExternalNavigation = false;
   const history = {
     get length() {
       return win.history.length;
@@ -1163,10 +1184,11 @@ function createScopedHistoryWindow(win: Window) {
       win.history.pushState(data, unused, url);
     },
     replaceState(data: unknown, unused: string, url?: string | URL | null) {
+      if (syncingExternalNavigation) return;
       win.history.replaceState(data, unused, url);
     },
   };
-  return {
+  const scopedWindow = {
     history,
     get location() {
       return win.location;
@@ -1174,6 +1196,15 @@ function createScopedHistoryWindow(win: Window) {
     addEventListener: win.addEventListener.bind(win),
     removeEventListener: win.removeEventListener.bind(win),
   };
+  const syncLocation = () => {
+    syncingExternalNavigation = true;
+    try {
+      scopedWindow.history.replaceState(win.history.state, "");
+    } finally {
+      syncingExternalNavigation = false;
+    }
+  };
+  return { scopedWindow, syncLocation };
 }
 
 function resolveRequiredSlavePagesAppUpdate(

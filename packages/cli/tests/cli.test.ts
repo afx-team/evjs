@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { DefaultBundlerConfig } from "../src/index.js";
 import {
   type CliProgramDependencies,
+  type EvCliExtensions,
   runCliProgram,
 } from "../src/program/command-program.js";
 
@@ -317,5 +318,138 @@ describe("CLI bundle analysis", () => {
     expect(exportReport).not.toHaveBeenCalled();
     expect(stdout).toEqual([]);
     expect(stderr.join("")).toContain(diagnostic);
+  });
+});
+
+describe("CLI extensibility (createEvCli / EvCliExtensions)", () => {
+  it("lists extra commands and helpFooter in root --help output", async () => {
+    const { dependencies, stdout } = createDependencies();
+    const extensions: EvCliExtensions = {
+      extraCommands: [
+        {
+          name: "preview",
+          description: "Build and upload an H5 MPA preview",
+          run: () => 0,
+        },
+        {
+          name: "doctor",
+          description: "Inspect local development readiness",
+          run: () => 0,
+        },
+      ],
+      helpFooter: "Local DEV integration: ev dev --profile <name>",
+    };
+
+    await expect(
+      runCliProgram(["node", "ev", "--help"], dependencies, extensions),
+    ).resolves.toBe(0);
+
+    const output = stdout.join("");
+    expect(output).toContain("dev");
+    expect(output).toContain("build");
+    expect(output).toContain("preview");
+    expect(output).toContain("Build and upload an H5 MPA preview");
+    expect(output).toContain("doctor");
+    expect(output).toContain("Local DEV integration: ev dev --profile <name>");
+  });
+
+  it("dispatches extra commands with raw unmangled arguments including --help", async () => {
+    const beforeCommand = vi.fn();
+    const runPreview = vi.fn(async ({ args }) => {
+      return args.includes("--fail") ? 2 : 0;
+    });
+    const { dependencies } = createDependencies();
+    const extensions: EvCliExtensions = {
+      beforeCommand,
+      extraCommands: [
+        {
+          name: "preview",
+          description: "Preview build",
+          run: runPreview,
+        },
+      ],
+    };
+
+    await expect(
+      runCliProgram(
+        ["node", "ev", "preview", "--mock", "--help", "--", "--extra"],
+        dependencies,
+        extensions,
+      ),
+    ).resolves.toBe(0);
+    expect(beforeCommand).toHaveBeenCalledWith(
+      expect.objectContaining({
+        command: "preview",
+        args: ["--mock", "--help", "--", "--extra"],
+        cwd: "/project",
+      }),
+    );
+    expect(runPreview).toHaveBeenCalledWith(
+      expect.objectContaining({
+        command: "preview",
+        args: ["--mock", "--help", "--", "--extra"],
+        cwd: "/project",
+      }),
+    );
+
+    await expect(
+      runCliProgram(
+        ["node", "ev", "preview", "--fail"],
+        dependencies,
+        extensions,
+      ),
+    ).resolves.toBe(2);
+  });
+
+  it("supports interceptCommand delegating back to runCore without recursion", async () => {
+    const dev = vi.fn(async () => {});
+    const intercept = vi.fn(async (context) => {
+      if (context.command === "dev" && context.args.includes("--profile")) {
+        return context.runCore(["node", "ev", "dev", "--no-shortcuts"]);
+      }
+      return undefined;
+    });
+    const { dependencies } = createDependencies({ dev });
+    const extensions: EvCliExtensions = {
+      interceptCommand: intercept,
+    };
+
+    await expect(
+      runCliProgram(
+        ["node", "ev", "dev", "--profile", "daily"],
+        dependencies,
+        extensions,
+      ),
+    ).resolves.toBe(0);
+
+    expect(intercept).toHaveBeenCalledOnce();
+    expect(dev).toHaveBeenCalledWith(
+      undefined,
+      expect.objectContaining({
+        cwd: "/project",
+        cliShortcuts: false,
+      }),
+    );
+  });
+
+  it("rejects duplicate or conflicting extra command names", async () => {
+    const { dependencies } = createDependencies();
+
+    await expect(
+      runCliProgram(["node", "ev", "--help"], dependencies, {
+        extraCommands: [
+          { name: "build", description: "Conflict", run: () => 0 },
+        ],
+      }),
+    ).rejects.toThrow("conflicts with a core EVJS command");
+
+    await expect(
+      runCliProgram(["node", "ev", "--help"], dependencies, {
+        extraCommands: [
+          { name: "doctor", description: "One", run: () => 0 },
+          { name: "doctor", description: "Two", run: () => 0 },
+        ],
+      }),
+    ).rejects.toThrow('Duplicate extra CLI command "doctor"');
   });
 });
