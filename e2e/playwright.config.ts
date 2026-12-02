@@ -22,7 +22,6 @@ export default defineConfig<ExtTestOptions>({
       testIgnore: [
         "cases/scaffold.ts",
         "cases/render-modes.ts",
-        "cases/deployment-adapters.ts",
         "cases/ssg.ts",
       ],
       use: {
@@ -32,6 +31,7 @@ export default defineConfig<ExtTestOptions>({
     },
     {
       name: "webpack-examples",
+      dependencies: ["utoopack"],
       testMatch: [
         "cases/api-routes.ts",
         "cases/render-modes.ts",

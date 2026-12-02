@@ -271,4 +271,38 @@ describe("Utoopack server endpoint watch", () => {
     expect(f.entries.return).toHaveBeenCalledOnce();
     expect(f.onBuild).not.toHaveBeenCalled();
   });
+
+  it("publishes initial entrypoints diagnostics instead of hanging ready, then keeps later ones unpublished", async () => {
+    const f = fixture();
+    const a = endpoint();
+    f.entries.push({ apps: [a.value], issues: diagnostic });
+    try {
+      await f.watch.ready;
+      expect(f.onError).toHaveBeenCalledOnce();
+      expect(f.onBuild).toHaveBeenCalledOnce();
+
+      const next = endpoint();
+      f.entries.push({ apps: [next.value], issues: diagnostic });
+      await vi.waitFor(() => expect(f.onError).toHaveBeenCalledTimes(2));
+      expect(f.onBuild).toHaveBeenCalledOnce();
+      expect(next.write).not.toHaveBeenCalled();
+    } finally {
+      await f.watch.close();
+    }
+  });
+
+  it("rejects ready and failure when initial writeToDisk rejects instead of hanging", async () => {
+    const f = fixture();
+    const a = endpoint();
+    a.write.mockRejectedValueOnce(new Error("Disk write failed"));
+    f.entries.push({ apps: [a.value], issues: [] });
+    try {
+      await expect(f.watch.ready).rejects.toThrow("Disk write failed");
+      await expect(f.watch.failure).rejects.toThrow("Disk write failed");
+      expect(f.onError).toHaveBeenCalledOnce();
+      expect(f.onBuild).not.toHaveBeenCalled();
+    } finally {
+      await f.watch.close();
+    }
+  });
 });

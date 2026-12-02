@@ -2,66 +2,23 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   assertBundlerEmittedFiles,
-  assertPortableRelativeArtifactPath,
+  assertBundlerServerJavaScriptInventory,
   type BundlerBuildFacts,
+  type BundlerStatsAssetLike,
+  type BundlerStatsLike,
+  cloneEntryAssetGroups,
   type ResolvedBuildOutputPaths,
+  readBundlerEmittedFiles,
+  readBundlerEntrypointAssets,
   resolveBuildOutputPaths,
   resolveBundlerClientEntryAssets,
   resolveBundlerServerEntryAssets,
 } from "@evjs/ev/_internal/build";
 import type { AssetGroup, BuildPlan } from "@evjs/shared/manifest";
-import {
-  assertBuildOutputLinkInputClientAssets,
-  assertServerRelativeArtifactPath,
-} from "@evjs/shared/manifest";
+import { assertBuildOutputLinkInputClientAssets } from "@evjs/shared/manifest";
 
-type UtoopackStatsAsset = string | { name?: string };
-
-interface UtoopackStatsLike {
-  assets?: UtoopackStatsAsset[];
-  entrypoints?: Record<string, { assets?: UtoopackStatsAsset[] }>;
-}
-
-function normalizeAssetName(name: string | undefined): string | undefined {
-  return name?.replace(/^\.\//, "");
-}
-
-function readStatsAssetName(asset: UtoopackStatsAsset): string | undefined {
-  return typeof asset === "string" ? asset : asset.name;
-}
-
-function emptyAssets(): AssetGroup {
-  return { js: [], css: [] };
-}
-
-function dedupeAssets(assets: AssetGroup): AssetGroup {
-  return {
-    js: [...new Set(assets.js)],
-    css: [...new Set(assets.css)],
-  };
-}
-
-function readEntrypointAssets(
-  stats: UtoopackStatsLike,
-): Record<string, AssetGroup> {
-  const byName: Record<string, AssetGroup> = {};
-
-  for (const [name, entry] of Object.entries(stats.entrypoints ?? {})) {
-    const assets = emptyAssets();
-    for (const asset of entry.assets ?? []) {
-      const assetName = normalizeAssetName(readStatsAssetName(asset));
-      if (assetName && isJavaScriptAsset(assetName)) {
-        assets.js.push(assetName);
-      } else if (assetName?.endsWith(".css")) {
-        assets.css.push(assetName);
-      }
-    }
-
-    defineRecordValue(byName, name, dedupeAssets(assets));
-  }
-
-  return byName;
-}
+type UtoopackStatsAsset = BundlerStatsAssetLike;
+type UtoopackStatsLike = BundlerStatsLike;
 
 export class UtoopackManifestGenerator {
   private outputPaths: ResolvedBuildOutputPaths;
@@ -106,7 +63,7 @@ export class UtoopackManifestGenerator {
       value,
       `Utoopack client stats at "${formatStatsPath(this.outputPaths.rootDir, statsPath)}"`,
     );
-    const byName = readEntrypointAssets(stats);
+    const byName = readBundlerEntrypointAssets(stats);
     if (!this.plan.entries.some((entry) => entry.environment === "client")) {
       delete byName.__evjs_server_build__;
     }
@@ -116,7 +73,7 @@ export class UtoopackManifestGenerator {
       byName,
       "Utoopack client stats",
     );
-    this.clientEmittedFiles = readEmittedFiles(stats);
+    this.clientEmittedFiles = readBundlerEmittedFiles(stats, "Utoopack");
   }
 
   async loadServerStats() {
@@ -152,7 +109,7 @@ export class UtoopackManifestGenerator {
 
     let byName: Record<string, AssetGroup>;
     try {
-      byName = readEntrypointAssets(stats);
+      byName = readBundlerEntrypointAssets(stats);
     } catch (error) {
       throw new Error(
         `[evjs] Utoopack server stats at "${formatStatsPath(this.outputPaths.rootDir, statsPath)}" do not contain readable entrypoint assets.`,
@@ -166,11 +123,12 @@ export class UtoopackManifestGenerator {
       byName,
       "Utoopack server stats",
     );
-    assertServerJavaScriptInventory(
+    assertBundlerServerJavaScriptInventory(
+      "Utoopack server stats",
       stats.assets,
       Object.values(this.serverEntryAssets).flatMap((assets) => assets.js),
     );
-    this.serverEmittedFiles = readEmittedFiles(stats);
+    this.serverEmittedFiles = readBundlerEmittedFiles(stats, "Utoopack");
   }
 
   async collectBuildFacts({
@@ -194,9 +152,9 @@ export class UtoopackManifestGenerator {
       clientEntryAssets:
         environment === "server"
           ? {}
-          : cloneEntryAssets(this.clientEntryAssets),
+          : cloneEntryAssetGroups(this.clientEntryAssets),
       ...(environment !== "client"
-        ? { serverEntryAssets: cloneEntryAssets(this.serverEntryAssets) }
+        ? { serverEntryAssets: cloneEntryAssetGroups(this.serverEntryAssets) }
         : {}),
     };
     assertBundlerEmittedFiles(facts.emittedFiles);
@@ -377,39 +335,8 @@ function isNamedEntryAsset(entryName: string, asset: string): boolean {
   return fileName === `${entryName}.js` || fileName.startsWith(`${entryName}.`);
 }
 
-function readEmittedFiles(stats: {
-  assets?: UtoopackStatsAsset[];
-}): string[] | undefined {
-  if (!stats.assets) return undefined;
-
-  const files: string[] = [];
-  const seen = new Set<string>();
-  for (const asset of stats.assets) {
-    const rawName = readStatsAssetName(asset);
-    const name = assertPortableRelativeArtifactPath(
-      normalizeAssetName(rawName),
-      `Utoopack emitted asset ${JSON.stringify(rawName)}`,
-    );
-    if (seen.has(name)) continue;
-    seen.add(name);
-    files.push(name);
-  }
-  return files;
-}
-
 function includeAdapterStatsFile(files: string[]): string[] {
   return files.includes("stats.json") ? [...files] : [...files, "stats.json"];
-}
-
-function cloneEntryAssets(
-  entries: Record<string, AssetGroup>,
-): Record<string, AssetGroup> {
-  return Object.fromEntries(
-    Object.entries(entries).map(([name, assets]) => [
-      name,
-      { js: [...assets.js], css: [...assets.css] },
-    ]),
-  );
 }
 
 function defineRecordValue<T>(
@@ -423,38 +350,4 @@ function defineRecordValue<T>(
     value,
     writable: true,
   });
-}
-
-function assertServerJavaScriptInventory(
-  assets: UtoopackStatsAsset[] | undefined,
-  ownedJavaScript: readonly string[],
-): void {
-  if (assets === undefined) {
-    if (ownedJavaScript.length === 0) return;
-    throw new Error(
-      `[evjs] Utoopack server stats must provide a complete emitted asset inventory for ${ownedJavaScript.length} server entry asset(s).`,
-    );
-  }
-  const emittedJavaScript = new Set<string>();
-  for (const asset of assets) {
-    const rawName = readStatsAssetName(asset);
-    const name = normalizeAssetName(rawName);
-    if (!name || !isJavaScriptAsset(name)) continue;
-    emittedJavaScript.add(
-      assertServerRelativeArtifactPath(
-        name,
-        `Utoopack server stats JavaScript asset ${JSON.stringify(rawName)}`,
-      ),
-    );
-  }
-  for (const asset of new Set(ownedJavaScript)) {
-    if (emittedJavaScript.has(asset)) continue;
-    throw new Error(
-      `[evjs] Utoopack server stats are missing exact server entry JavaScript asset "${asset}" from the complete emitted inventory.`,
-    );
-  }
-}
-
-function isJavaScriptAsset(name: string): boolean {
-  return /\.(?:cjs|mjs|js)$/.test(name);
 }

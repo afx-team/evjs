@@ -1103,6 +1103,8 @@ describe("createUtoopackConfig", () => {
         mode: "development",
         config,
         logger: {} as never,
+        hasPlugin: () => false,
+        getPluginIRState: () => undefined,
         addWatchFile() {},
       },
       plan: createBuildPlan(config, graph, { mode: "development" }),
@@ -1868,6 +1870,8 @@ function createPlan(
       mode,
       config,
       logger: {} as never,
+      hasPlugin: () => false,
+      getPluginIRState: () => undefined,
       addWatchFile() {},
     },
     plan: createBuildPlan(buildConfig, graph, {

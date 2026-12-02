@@ -475,6 +475,8 @@ function createFrameworkCallbacks(options: {
             cwd: options.cwd,
             config: options.config,
             logger: console as never,
+            hasPlugin: () => false,
+            getPluginIRState: () => undefined,
             addWatchFile() {},
           },
           html: {
@@ -1063,6 +1065,93 @@ describe("utoopackAdapter dev", () => {
       );
     } finally {
       await controller.close();
+    }
+  });
+
+  it("injects x-evjs-dev-page-render header for SPA server-rendered routes and strips spoofed headers", async () => {
+    const http = await import("node:http");
+    const seenHeaders: Array<{
+      url: string | undefined;
+      header: string | string[] | undefined;
+    }> = [];
+    const upstream = http.createServer((req, res) => {
+      seenHeaders.push({
+        url: req.url,
+        header: req.headers["x-evjs-dev-page-render"],
+      });
+      res.writeHead(200, { "content-type": "text/plain" });
+      res.end("ok");
+    });
+    await new Promise<void>((resolve) =>
+      upstream.listen(0, "127.0.0.1", resolve),
+    );
+    const upstreamAddress = upstream.address();
+    if (!upstreamAddress || typeof upstreamAddress === "string") {
+      throw new Error("Expected upstream TCP address");
+    }
+
+    const cwd = await makeProject();
+    const devPort = await reserveClientDevMiddlewareUpstreamPort();
+    const config = await resolveProjectConfig(cwd, {
+      routing: { mode: "spa" },
+      dev: { port: devPort },
+    });
+    const buildContext = await createBuildContext(config, cwd);
+    const ssrPlan: BuildPlan = {
+      ...buildContext.plan,
+      dev: {
+        ...buildContext.plan.dev,
+        serverRenderedPagePaths: ["/dashboard"],
+      },
+    };
+
+    const originalStart =
+      utoopackMock.startUtoopackDevWorker.getMockImplementation();
+    utoopackMock.startUtoopackDevWorker.mockImplementationOnce(() => ({
+      ready: Promise.resolve({
+        port: upstreamAddress.port,
+        hostname: "127.0.0.1",
+        clientPaths: [],
+        spaHistoryFallbackUpdated: false,
+      }),
+      done: new Promise<void>(() => {}),
+      failure: new Promise<never>(() => {}),
+      throwIfFailed() {},
+      close: utoopackMock.workerClose,
+    }));
+
+    const controller = await utoopackAdapter.dev({
+      config,
+      cwd,
+      signal: new AbortController().signal,
+      plan: ssrPlan,
+      callbacks: createFrameworkCallbacks({
+        config,
+        cwd,
+        graph: buildContext.graph,
+        plan: ssrPlan,
+      }),
+      hooks: [],
+    });
+
+    try {
+      const ssrRes = await fetch(`${controller.origin}/dashboard`);
+      expect(ssrRes.status).toBe(200);
+      const spoofedRes = await fetch(`${controller.origin}/other`, {
+        headers: { "x-evjs-dev-page-render": "1" },
+      });
+      expect(spoofedRes.status).toBe(200);
+
+      expect(seenHeaders).toEqual([
+        { url: "/dashboard", header: "1" },
+        { url: "/other", header: undefined },
+      ]);
+    } finally {
+      if (originalStart) {
+        utoopackMock.startUtoopackDevWorker.mockImplementation(originalStart);
+      }
+      await controller.close();
+      await new Promise<void>((resolve) => upstream.close(() => resolve()));
     }
   });
 });

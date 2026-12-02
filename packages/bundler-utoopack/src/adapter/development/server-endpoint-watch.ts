@@ -54,8 +54,15 @@ export function startUtoopackServerEndpointWatch(
     }
     options.onError(error);
   };
-  const enqueue = (work: () => Promise<void>, fatal = false) => {
-    queue = queue.then(work).catch((error) => report(error, fatal));
+  const enqueue = (
+    work: () => Promise<void>,
+    fatal: boolean | (() => boolean) = false,
+  ) => {
+    queue = queue
+      .then(work)
+      .catch((error) =>
+        report(error, typeof fatal === "function" ? fatal() : fatal),
+      );
   };
   const cancelSubscriptions = async () => {
     const previous = [...subscriptions];
@@ -92,44 +99,47 @@ export function startUtoopackServerEndpointWatch(
       dirty = true;
       if (queued) return;
       queued = true;
-      enqueue(async () => {
-        dirty = false;
-        try {
-          if (!isCurrent(current)) return;
-          // Even a rejected endpoint write must not leave sibling writes running
-          // when the next batch begins or the Project is released.
-          const writes = await Promise.allSettled(
-            endpoints.map((endpoint) => endpoint.writeToDisk()),
-          );
-          const rejected = writes.find(
-            (result) => result.status === "rejected",
-          );
-          if (rejected?.status === "rejected") throw rejected.reason;
-          // Publish the first batch despite diagnostics so the host can serve
-          // client pages; later batches keep the last valid server output.
-          const checkIssues = (
-            result: Parameters<typeof assertNoErrors>[0],
-          ) => {
-            try {
-              assertNoErrors(result);
-            } catch (error) {
-              if (published) throw error;
-              report(error);
-            }
-          };
-          for (const result of writes)
-            if (result.status === "fulfilled") checkIssues(result.value);
-          if (!isCurrent(current) || dirty) return;
-          checkIssues(await project.writeAllEntrypointsToDisk());
-          if (!isCurrent(current) || dirty) return;
-          await options.onBuild();
-          published = true;
-          if (isCurrent(current)) resolveReady();
-        } finally {
-          queued = false;
-          if (dirty) scheduleWrite();
-        }
-      });
+      enqueue(
+        async () => {
+          dirty = false;
+          try {
+            if (!isCurrent(current)) return;
+            // Even a rejected endpoint write must not leave sibling writes running
+            // when the next batch begins or the Project is released.
+            const writes = await Promise.allSettled(
+              endpoints.map((endpoint) => endpoint.writeToDisk()),
+            );
+            const rejected = writes.find(
+              (result) => result.status === "rejected",
+            );
+            if (rejected?.status === "rejected") throw rejected.reason;
+            // Publish the first batch despite diagnostics so the host can serve
+            // client pages; later batches keep the last valid server output.
+            const checkIssues = (
+              result: Parameters<typeof assertNoErrors>[0],
+            ) => {
+              try {
+                assertNoErrors(result);
+              } catch (error) {
+                if (published) throw error;
+                report(error);
+              }
+            };
+            for (const result of writes)
+              if (result.status === "fulfilled") checkIssues(result.value);
+            if (!isCurrent(current) || dirty) return;
+            checkIssues(await project.writeAllEntrypointsToDisk());
+            if (!isCurrent(current) || dirty) return;
+            await options.onBuild();
+            published = true;
+            if (isCurrent(current)) resolveReady();
+          } finally {
+            queued = false;
+            if (dirty) scheduleWrite();
+          }
+        },
+        () => !published,
+      );
     };
     for (const subscription of created) {
       void (async () => {
@@ -154,10 +164,11 @@ export function startUtoopackServerEndpointWatch(
     }
     try {
       assertNoErrors(entries);
-      scheduleWrite();
     } catch (error) {
       report(error);
+      if (published) return;
     }
+    scheduleWrite();
   }
 
   void (async () => {

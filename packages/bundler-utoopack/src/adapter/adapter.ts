@@ -29,6 +29,8 @@ import {
   startClientDevMiddlewareServer,
 } from "@evjs/ev/_internal/build";
 import type { ResolvedConfig } from "@evjs/ev/config";
+import type { ClientDevMiddleware } from "@evjs/ev/plugin";
+import { pageRoutePathToRegExp } from "@evjs/shared";
 import type { BuildPlan } from "@evjs/shared/manifest";
 import { getLogger } from "@logtape/logtape";
 import type { ConfigComplete } from "@utoo/pack";
@@ -42,6 +44,7 @@ import { UtoopackManifestGenerator } from "./output/manifest-generator.js";
 import { assertSafeUtoopackCleanOutput } from "./output/output-paths.js";
 
 const logger = getLogger(["evjs", "bundler-utoopack"]);
+const DEV_PAGE_RENDER_PROXY_HEADER = "x-evjs-dev-page-render";
 const require = createRequire(import.meta.url);
 const { version: utoopackVersion } = require("@utoo/pack/package.json") as {
   version: string;
@@ -176,7 +179,14 @@ async function startUtoopackDev(
   );
   throwIfUtoopackDevAborted(signal);
   const outputPaths = resolveBuildOutputPaths(cwd, plan);
-  const clientMiddlewares = ctx.clientMiddlewares ?? [];
+  const userClientMiddlewares = ctx.clientMiddlewares ?? [];
+  const devPageRenderMiddleware = createDevPageRenderProxyMiddleware(
+    config,
+    plan,
+  );
+  const clientMiddlewares = devPageRenderMiddleware
+    ? [devPageRenderMiddleware, ...userClientMiddlewares]
+    : userClientMiddlewares;
   const middlewareEnabled = clientMiddlewares.length > 0;
   const internalPort = middlewareEnabled
     ? await reserveClientDevMiddlewareUpstreamPort()
@@ -292,6 +302,47 @@ async function startUtoopackDev(
 function throwIfUtoopackDevAborted(signal: AbortSignal): void {
   if (!signal.aborted) return;
   throw new Error("[evjs] Utoopack development startup was aborted.");
+}
+
+function createDevPageRenderProxyMiddleware(
+  config: ResolvedConfig<ConfigComplete>,
+  plan: BuildPlan,
+): ClientDevMiddleware | undefined {
+  if (
+    config.routing?.mode === "mpa" ||
+    plan.dev.serverRenderedPagePaths.length === 0
+  ) {
+    return undefined;
+  }
+
+  const matchers = [...new Set(plan.dev.serverRenderedPagePaths)].map(
+    (routePath) => pageRoutePathToRegExp(normalizeRoutePath(routePath)),
+  );
+  return async (request, _response, next) => {
+    const pathname = getDevRequestPathname(request.url);
+    if (pathname && matchers.some((matcher) => matcher.test(pathname))) {
+      request.headers[DEV_PAGE_RENDER_PROXY_HEADER] = "1";
+    } else {
+      delete request.headers[DEV_PAGE_RENDER_PROXY_HEADER];
+    }
+    await next();
+  };
+}
+
+function normalizeRoutePath(routePath: string): string {
+  if (!routePath.startsWith("/")) return `/${routePath}`;
+  return routePath.replace(/\/+$/, "") || "/";
+}
+
+function getDevRequestPathname(
+  requestUrl: string | undefined,
+): string | undefined {
+  if (!requestUrl) return undefined;
+  try {
+    return new URL(requestUrl, "http://localhost").pathname;
+  } catch {
+    return undefined;
+  }
 }
 
 function hasRuntimeServerEntry(plan: BuildPlan): boolean {
