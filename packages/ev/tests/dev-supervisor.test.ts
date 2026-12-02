@@ -1213,4 +1213,116 @@ describe("immutable dev supervisor", { timeout: 15_000 }, () => {
       if (!stopped) await stopDev(run).catch(() => {});
     }
   });
+
+  it("isolates active session irState from discarded or failing candidate revisions", async () => {
+    const cwd = await createProject({ page: true });
+    const configFile = path.join(cwd, "dev-config.json");
+    await fs.writeFile(
+      configFile,
+      JSON.stringify({
+        routing: { mode: "spa" },
+        dev: { proxy: [{ context: ["/api"], target: "https://v1.example" }] },
+      }),
+    );
+
+    let emitGeneration = 0;
+    let shouldFailCandidate = false;
+    const activeStatesObserved: number[] = [];
+    const statefulPlugin: Plugin = {
+      id: "revision-stateful",
+      emitIR(ctx) {
+        emitGeneration += 1;
+        ctx.emit.state({ generation: emitGeneration });
+        if (shouldFailCandidate) {
+          throw new Error("candidate emitIR failed");
+        }
+      },
+      setup(ctx) {
+        const state = ctx.irState as { generation: number } | undefined;
+        activeStatesObserved.push(state?.generation ?? -1);
+        return {
+          beforeBuild() {
+            activeStatesObserved.push(state?.generation ?? -1);
+          },
+        };
+      },
+    };
+
+    const controlled = createControlledBundler();
+    const loadConfig: NonNullable<
+      DevOptions<Record<string, never>>["loadConfig"]
+    > = async (_cwd, context) => {
+      context?.onDependency(configFile);
+      const parsed = JSON.parse(
+        await fs.readFile(configFile, "utf-8"),
+      ) as Config<Record<string, never>>;
+      return {
+        ...parsed,
+        plugins: [statefulPlugin],
+      };
+    };
+
+    const run = dev(undefined, {
+      cwd,
+      bundler: controlled.adapter,
+      loadConfig,
+      reloadInitialConfig: true,
+    });
+    let stopped = false;
+
+    try {
+      await vi.waitFor(() => expect(controlled.starts).toHaveLength(1));
+      expect(activeStatesObserved).toEqual([1]);
+
+      // 1) Semantically unchanged Page edit (HMR path): candidate emitIR runs
+      // (generation 2), but semanticFingerprint matches so active session stays
+      // on generation 1.
+      const beforeNoop = emitGeneration;
+      await fs.writeFile(
+        path.join(cwd, "src/pages/page.tsx"),
+        "export default function Page() { return <div>hmr</div>; }\n",
+      );
+      await vi.waitFor(() =>
+        expect(emitGeneration).toBeGreaterThan(beforeNoop),
+      );
+      expect(controlled.starts).toHaveLength(1);
+      expect(activeStatesObserved).toEqual([1]);
+
+      // 2) Failing candidate revision: emitIR runs (generation 3) and throws,
+      // but the active session keeps generation 1 untouched.
+      shouldFailCandidate = true;
+      const beforeFail = emitGeneration;
+      await fs.writeFile(
+        configFile,
+        JSON.stringify({
+          routing: { mode: "spa" },
+          dev: {
+            proxy: [{ context: ["/api"], target: "https://broken.example" }],
+          },
+        }),
+      );
+      await vi.waitFor(() =>
+        expect(emitGeneration).toBeGreaterThan(beforeFail),
+      );
+      expect(controlled.starts).toHaveLength(1);
+      expect(activeStatesObserved).toEqual([1]);
+
+      // 3) Real semantic config change: new session receives the winning generation.
+      shouldFailCandidate = false;
+      await fs.writeFile(
+        configFile,
+        JSON.stringify({
+          routing: { mode: "spa" },
+          dev: { proxy: [{ context: ["/api"], target: "https://v2.example" }] },
+        }),
+      );
+      await vi.waitFor(() => expect(controlled.starts).toHaveLength(2));
+      expect(activeStatesObserved).toEqual([1, emitGeneration]);
+
+      await stopDev(run);
+      stopped = true;
+    } finally {
+      if (!stopped) await stopDev(run).catch(() => {});
+    }
+  });
 });

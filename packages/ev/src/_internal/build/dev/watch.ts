@@ -78,8 +78,14 @@ export interface CapturedWatchInputSnapshot {
   readonly unknown: boolean;
 }
 
+interface PollingFileHashCacheEntry {
+  readonly statKey: string;
+  readonly hash: string;
+}
+
 interface PollingReadCache {
   readonly directories: Map<string, Promise<string[] | undefined>>;
+  readonly fileHashes: Map<string, PollingFileHashCacheEntry>;
   readonly files: Map<string, Promise<Buffer | undefined>>;
   readonly lstats: Map<string, Promise<fs.BigIntStats | undefined>>;
   readonly readlinks: Map<string, Promise<string | undefined>>;
@@ -476,8 +482,10 @@ export function watchFiles(
     return undefined;
   };
 
+  const pollingFileHashCache = new Map<string, PollingFileHashCacheEntry>();
+
   const runPollingCycle = async (): Promise<void> => {
-    const cache = createPollingReadCache();
+    const cache = createPollingReadCache(pollingFileHashCache);
     const nextSnapshots = new Map<string, string>();
     for (const file of logicalTargets) {
       if (stopped || !polling) return;
@@ -1278,15 +1286,53 @@ function readDirectoryTopologyEntry(
   ];
 }
 
-function createPollingReadCache(): PollingReadCache {
+function createPollingReadCache(
+  fileHashes: Map<string, PollingFileHashCacheEntry> = new Map(),
+): PollingReadCache {
   return {
     directories: new Map(),
+    fileHashes,
     files: new Map(),
     lstats: new Map(),
     readlinks: new Map(),
     realpaths: new Map(),
     stats: new Map(),
   };
+}
+
+function createFileHashStatKey(stat: fs.BigIntStats): string {
+  return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
+}
+
+function canUseStatHashFastPath(stat: fs.BigIntStats): boolean {
+  const ageMs = Date.now() - Number(stat.mtimeMs);
+  // On coarse-clock filesystems (whole-ms/second mtime), require >1s age so
+  // rapid same-size edits are never skipped; on nanosecond filesystems, 50ms
+  // avoids any in-flight write race while hitting the cache during idle ticks.
+  const minSettledAgeMs = stat.mtimeNs % 1_000_000n !== 0n ? 50 : 1_000;
+  return ageMs > minSettledAgeMs;
+}
+
+async function readCachedFileHash(
+  file: string,
+  stat: fs.BigIntStats,
+  cache: PollingReadCache,
+): Promise<string | undefined> {
+  const statKey = createFileHashStatKey(stat);
+  if (canUseStatHashFastPath(stat)) {
+    const cached = cache.fileHashes.get(file);
+    if (cached && cached.statKey === statKey) {
+      return cached.hash;
+    }
+  }
+  const contents = await readCachedFile(file, cache);
+  if (!contents) {
+    cache.fileHashes.delete(file);
+    return undefined;
+  }
+  const hash = createHash("sha256").update(contents).digest("hex");
+  cache.fileHashes.set(file, { statKey, hash });
+  return hash;
 }
 
 async function readPollingSnapshotAsync(
@@ -1299,7 +1345,10 @@ async function readPollingSnapshotAsync(
   if (options.ignorePath?.(file)) return IGNORED_WATCH_INPUT_SNAPSHOT;
   const own = await readCachedLstat(file, cache);
   if (!isActive()) return POLLING_READ_CANCELLED;
-  if (!own) return readMissingWatchInputSnapshotAsync(file, cache, isActive);
+  if (!own) {
+    cache.fileHashes.delete(file);
+    return readMissingWatchInputSnapshotAsync(file, cache, isActive);
+  }
 
   if (own.isDirectory()) {
     const snapshot = await readDirectoryTopologySnapshotAsync(
@@ -1314,12 +1363,12 @@ async function readPollingSnapshotAsync(
     );
   }
   if (own.isFile()) {
-    const contents = await readCachedFile(file, cache);
+    const hash = await readCachedFileHash(file, own, cache);
     if (!isActive()) return POLLING_READ_CANCELLED;
     const realPath = await readCachedRealpath(file, cache);
     if (!isActive()) return POLLING_READ_CANCELLED;
-    return contents
-      ? serializeFileSnapshot(contents, realPath)
+    return hash
+      ? serializeFileHashSnapshot(hash, realPath)
       : readMissingWatchInputSnapshotAsync(file, cache, isActive);
   }
   if (!own.isSymbolicLink()) {
@@ -1358,10 +1407,10 @@ async function readSymlinkWatchInputSnapshotAsync(
         options,
       )) ?? "target:missing";
   } else if (target.isFile()) {
-    const contents = await readCachedFile(file, cache);
+    const hash = await readCachedFileHash(file, target, cache);
     if (!isActive()) return POLLING_READ_CANCELLED;
-    targetSnapshot = contents
-      ? serializeFileSnapshot(contents, realPath)
+    targetSnapshot = hash
+      ? serializeFileHashSnapshot(hash, realPath)
       : "target:missing";
   } else {
     targetSnapshot = serializeTypedInputSnapshot(targetType);
@@ -1592,11 +1641,17 @@ function serializeFileSnapshot(
   contents: Uint8Array,
   realPath: string | undefined,
 ): string {
-  return JSON.stringify([
-    "file",
-    `realpath:${realPath ?? "missing"}`,
+  return serializeFileHashSnapshot(
     createHash("sha256").update(contents).digest("hex"),
-  ]);
+    realPath,
+  );
+}
+
+function serializeFileHashSnapshot(
+  hash: string,
+  realPath: string | undefined,
+): string {
+  return JSON.stringify(["file", `realpath:${realPath ?? "missing"}`, hash]);
 }
 
 function serializeDirectorySnapshot(

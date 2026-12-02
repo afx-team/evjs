@@ -11,11 +11,7 @@ import {
   resolveBundlerConfig,
   resolveConfig,
 } from "../../../config/index.js";
-import type {
-  CliFlags,
-  PluginHooks,
-  PluginSetupContext,
-} from "../../../plugin/index.js";
+import type { CliFlags, PluginSetupContext } from "../../../plugin/index.js";
 import { withActiveBundler } from "../bundler/config.js";
 import {
   type BundlerAdapter,
@@ -35,10 +31,12 @@ import type { PageRouteDiscovery } from "../discovery/page-routes.js";
 import { createCoreGraph } from "../graph/create-core-graph.js";
 import { validateHtmlTemplates } from "../output/framework-output.js";
 import {
-  collectPluginHooks,
+  collectPluginHookEntries,
   orderPluginsByDependencies,
+  type PluginHookEntry,
   runConfigureHooks,
   runDisposeHooks,
+  runInspectHooks,
 } from "../plugins/lifecycle.js";
 import { resolvePluginSettingsState } from "../plugins/settings.js";
 import { createPageRouteNodesFromCoreGraph } from "../typegen/page-route-types.js";
@@ -65,7 +63,10 @@ export interface InspectDiagnostic {
     | "graph"
     | "plan"
     | "bundler"
-    | "contributions";
+    | "contributions"
+    | "plugin";
+  pluginId?: string;
+  code?: string;
   message: string;
   file?: string;
   line?: number;
@@ -139,6 +140,7 @@ export interface InspectFrameworkBuildResult {
     html: InspectHtmlDocument[];
     generated?: GeneratedFrameworkPlan;
   };
+  plugins?: Record<string, unknown>;
   diagnostics: InspectDiagnostic[];
   fileDependencies: string[];
   pluginWatchFiles: string[];
@@ -236,22 +238,33 @@ export async function inspectFrameworkBuild<TBundlerCfg = unknown>(
   } = resolvePluginSettingsState(baseConfig);
   const config = baseConfig;
   const pluginWatchFiles = new Set<string>();
+  const installedPluginIds = new Set(config.plugins.map((plugin) => plugin.id));
+  let resolvedPluginStates: ReadonlyMap<string, unknown> = new Map();
   const pluginContext: PluginSetupContext<TBundlerCfg> = {
     mode,
     cwd,
     config,
     flags,
     logger,
+    hasPlugin(pluginId) {
+      return installedPluginIds.has(pluginId);
+    },
+    getPluginIRState<TState = unknown>(pluginId: string): TState | undefined {
+      return resolvedPluginStates.get(pluginId) as TState | undefined;
+    },
     addWatchFile(file) {
       pluginWatchFiles.add(path.resolve(cwd, file));
     },
   };
-  let hooks: PluginHooks<TBundlerCfg>[] = [];
+  let hookEntries: PluginHookEntry<TBundlerCfg>[] = [];
   let disposed = false;
   const dispose = async () => {
     if (disposed) return;
     disposed = true;
-    await runDisposeHooks(hooks, pluginContext);
+    await runDisposeHooks(
+      hookEntries.map((entry) => entry.hooks),
+      pluginContext,
+    );
   };
 
   try {
@@ -268,6 +281,7 @@ export async function inspectFrameworkBuild<TBundlerCfg = unknown>(
     let analysis: Awaited<ReturnType<typeof createCoreGraph>>;
     let latestAnalysis: Awaited<ReturnType<typeof createCoreGraph>> | undefined;
     let plan: BuildPlan | undefined;
+    let pluginStates: ReadonlyMap<string, unknown> | undefined;
     try {
       const materialized = await analyzeAndMaterializeFrameworkIR({
         cwd,
@@ -282,6 +296,8 @@ export async function inspectFrameworkBuild<TBundlerCfg = unknown>(
       });
       analysis = materialized.analysis;
       plan = materialized.plan;
+      pluginStates = materialized.pluginStates;
+      resolvedPluginStates = pluginStates;
     } catch (err) {
       analysis =
         latestAnalysis ??
@@ -295,8 +311,36 @@ export async function inspectFrameworkBuild<TBundlerCfg = unknown>(
         message: formatInspectError(err),
       });
     }
+    let pluginInspectData: Record<string, unknown> = {};
     if (plan) {
-      hooks = await collectPluginHooks(config.plugins, pluginContext);
+      hookEntries = await collectPluginHookEntries(
+        config.plugins,
+        pluginContext,
+        undefined,
+        pluginStates,
+      );
+      if (hookEntries.length > 0) {
+        const pluginInspect = await runInspectHooks(
+          hookEntries,
+          pluginContext,
+          { graph: analysis.graph, buildPlan: plan },
+        );
+        pluginInspectData = pluginInspect.plugins;
+        diagnostics.push(
+          ...pluginInspect.diagnostics.map((diagnostic) => ({
+            level: diagnostic.level,
+            source: "plugin" as const,
+            pluginId: diagnostic.pluginId,
+            ...(diagnostic.code ? { code: diagnostic.code } : {}),
+            message: diagnostic.message,
+            ...(diagnostic.file ? { file: diagnostic.file } : {}),
+            ...(diagnostic.line !== undefined ? { line: diagnostic.line } : {}),
+            ...(diagnostic.column !== undefined
+              ? { column: diagnostic.column }
+              : {}),
+          })),
+        );
+      }
     }
     diagnostics.push(
       ...analysis.diagnostics.map((diagnostic) =>
@@ -362,6 +406,9 @@ export async function inspectFrameworkBuild<TBundlerCfg = unknown>(
             ...(plan.generated ? { generated: plan.generated } : {}),
           }
         : undefined,
+      ...(Object.keys(pluginInspectData).length > 0
+        ? { plugins: pluginInspectData }
+        : {}),
       diagnostics,
       fileDependencies: analysis.fileDependencies,
       pluginWatchFiles: [...pluginWatchFiles].sort(),

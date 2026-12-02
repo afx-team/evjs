@@ -571,6 +571,7 @@ function createContributionCapture(
   const entryFacades: Parameters<EmitApi["entryFacade"]>[0][] = [];
   const refs = new Map<GeneratedModuleRef, string>();
   const emit: EmitApi = {
+    state() {},
     moduleReference() {
       throw new Error("Unexpected module reference in qiankun test");
     },
@@ -659,6 +660,7 @@ function createPluginSetupContext(
   watched: string[],
   config: Partial<ResolvedConfig>,
 ): PluginSetupContext {
+  const plugins = config.plugins ?? [];
   return {
     cwd,
     mode: "production",
@@ -668,6 +670,12 @@ function createPluginSetupContext(
       ...config,
     } as never,
     logger: {} as never,
+    hasPlugin(pluginId) {
+      return plugins.some((plugin) => plugin.id === pluginId);
+    },
+    getPluginIRState() {
+      return undefined;
+    },
     addWatchFile(file) {
       watched.push(file);
     },

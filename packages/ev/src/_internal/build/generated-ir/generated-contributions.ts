@@ -207,6 +207,7 @@ export interface GeneratedIRImage {
 export interface PreparedFrameworkIR {
   readonly plan: BuildPlan;
   readonly image: GeneratedIRImage;
+  readonly pluginStates: ReadonlyMap<string, unknown>;
 }
 
 /**
@@ -240,11 +241,11 @@ export async function prepareFrameworkIR<TBundlerCfg>(
     config: options.config,
     graph: options.graph,
     plan,
+    plugins: options.plugins,
     pluginContext: options.pluginContext,
   });
 
   for (const plugin of options.plugins) {
-    if (!plugin.emitIR) continue;
     await collector.run(plugin);
   }
   collector.validateTargets();
@@ -287,7 +288,7 @@ export async function prepareFrameworkIR<TBundlerCfg>(
     generated,
     bundleCoreJs,
   );
-  return { plan, image };
+  return { plan, image, pluginStates: collector.toPluginStates() };
 }
 
 export function applyHtmlTagContributions(
@@ -332,6 +333,9 @@ class ContributionCollector<TBundlerCfg> {
   private readonly refs = new Map<string, InternalGeneratedModule>();
   private readonly seenKeys = new Map<string, string>();
   private readonly usedGeneratedModulePathKeys = new Set<string>();
+  private readonly pluginStates = new Map<string, unknown>();
+  private readonly completedPluginIds = new Set<string>();
+  private readonly installedPluginIds: ReadonlySet<string>;
 
   constructor(
     private readonly options: {
@@ -340,27 +344,73 @@ class ContributionCollector<TBundlerCfg> {
       config: ResolvedFrameworkConfig<TBundlerCfg>;
       graph: CoreGraph;
       plan: BuildPlan;
+      plugins: readonly Plugin<TBundlerCfg>[];
       pluginContext: PluginSetupContext<TBundlerCfg>;
     },
-  ) {}
+  ) {
+    const installed = new Set<string>();
+    for (const plugin of options.plugins) installed.add(plugin.id);
+    for (const plugin of options.config?.plugins ?? [])
+      installed.add(plugin.id);
+    this.installedPluginIds = installed;
+  }
 
   async run(plugin: Plugin<TBundlerCfg>): Promise<void> {
     const pluginId = plugin.id;
     assertPluginId(pluginId, "plugin id");
-    const emit = this.createEmitApi(pluginId);
+    if (!plugin.emitIR) {
+      this.completedPluginIds.add(pluginId);
+      return;
+    }
+    let active = true;
+    const isActive = () => active;
+    const emit = this.createEmitApi(pluginId, undefined, isActive);
+    const { irState: _ignoredIRState, ...baseContext } =
+      this.options.pluginContext;
     const context = Object.freeze({
-      ...this.options.pluginContext,
+      ...baseContext,
       mode: this.options.mode,
       cwd: this.options.cwd,
       config: createPluginConfigView(this.options.config),
+      hasPlugin: (id: string) => this.installedPluginIds.has(id),
+      getPluginIRState: <TState = unknown>(targetPluginId: string) =>
+        this.readPluginState<TState>(pluginId, targetPluginId),
       framework: createFrameworkView(this.options.graph, this.options.plan),
       emit,
       slot: <K extends FrameworkSlotName>(name: K) =>
         this.createSlot(pluginId, name),
       [pluginEmitIRScopeFactory]: (namespace: string) =>
-        this.createScopedEmitContext(pluginId, namespace),
+        this.createScopedEmitContext(pluginId, namespace, isActive),
     }) as InternalPluginEmitIRContext<TBundlerCfg>;
-    await plugin.emitIR?.(context);
+    try {
+      await plugin.emitIR(context);
+    } catch (error) {
+      this.pluginStates.delete(pluginId);
+      throw error;
+    } finally {
+      active = false;
+    }
+    this.completedPluginIds.add(pluginId);
+  }
+
+  toPluginStates(): ReadonlyMap<string, unknown> {
+    return new Map(this.pluginStates);
+  }
+
+  private readPluginState<TState>(
+    readerPluginId: string,
+    targetPluginId: string,
+  ): TState | undefined {
+    if (
+      targetPluginId !== readerPluginId &&
+      this.installedPluginIds.has(targetPluginId) &&
+      !this.completedPluginIds.has(targetPluginId)
+    ) {
+      throw new Error(
+        `[evjs] Plugin "${readerPluginId}" read IR state of "${targetPluginId}" before "${targetPluginId}" ran emitIR(). Declare "${targetPluginId}" in dependencies or optionalDependencies.`,
+      );
+    }
+    return this.pluginStates.get(targetPluginId) as TState | undefined;
   }
 
   resolveModuleSources(): void {
@@ -547,16 +597,34 @@ class ContributionCollector<TBundlerCfg> {
   private createScopedEmitContext(
     pluginId: string,
     namespace: string,
+    isActive: () => boolean,
   ): ScopedPluginEmitIRContext {
     return Object.freeze({
-      emit: this.createEmitApi(pluginId, namespace),
+      emit: this.createEmitApi(pluginId, namespace, isActive),
       slot: <K extends FrameworkSlotName>(name: K) =>
         this.createSlot(pluginId, name, namespace),
     });
   }
 
-  private createEmitApi(pluginId: string, namespace?: string): EmitApi {
+  private createEmitApi(
+    pluginId: string,
+    namespace?: string,
+    isActive: () => boolean = () => true,
+  ): EmitApi {
     const emit: EmitApi = {
+      state: (value) => {
+        if (!isActive()) {
+          throw new Error(
+            `[evjs] Plugin "${pluginId}" cannot call emit.state() after emitIR() has completed.`,
+          );
+        }
+        if (this.pluginStates.has(pluginId)) {
+          throw new Error(
+            `[evjs] Plugin "${pluginId}" already called emit.state() in this emitIR pass. Combine all revision state into a single emit.state(value) call.`,
+          );
+        }
+        this.pluginStates.set(pluginId, value);
+      },
       moduleReference: (input) => {
         const id = validateContributionId(input.id, pluginId);
         this.reserveKey(pluginId, id, "module reference", namespace);
@@ -1161,11 +1229,12 @@ function renderGeneratedIRImage(
 }
 
 /**
- * Replace canonical `.ev` directly from a fully rendered image.
+ * Incrementally reconcile canonical `.ev` from a fully rendered image.
  *
- * There is deliberately no whole-tree candidate or previous snapshot. A
- * failed publication leaves `manifest.json` absent, so the incomplete tree is
- * never mistaken for a complete framework IR generation.
+ * Unchanged files keep their existing mtimes to preserve bundler and editor
+ * incremental caches. When any mutation is required, `manifest.json` is removed
+ * before writing and written last so a failed publication never leaves a
+ * partial tree mistaken for a complete framework IR generation.
  */
 export async function publishFrameworkIR(
   cwd: string,
@@ -1173,21 +1242,172 @@ export async function publishFrameworkIR(
 ): Promise<void> {
   const rootDir = path.resolve(cwd, GENERATED_IR_DIR);
   const prepared = validateGeneratedIRImage(rootDir, image);
+  const manifestFile = path.join(rootDir, GENERATED_IR_MANIFEST);
 
-  await fs.rm(rootDir, { recursive: true, force: true });
-  await fs.mkdir(rootDir, { recursive: true });
+  const rootStat = await fs.lstat(rootDir).catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") {
+      return undefined;
+    }
+    throw error;
+  });
+
+  if (rootStat && (!rootStat.isDirectory() || rootStat.isSymbolicLink())) {
+    await fs.rm(rootDir, { recursive: true, force: true });
+  }
+
+  const desiredFiles = new Map<string, string>();
+  const desiredDirs = new Set<string>();
   for (const { file, source } of prepared.files) {
+    desiredFiles.set(file, source);
+    let parent = path.posix.dirname(file);
+    while (parent !== "." && parent !== "") {
+      desiredDirs.add(parent);
+      parent = path.posix.dirname(parent);
+    }
+  }
+
+  const existingFiles = new Set<string>();
+  const existingDirs = new Set<string>();
+  const nonRegularEntries = new Set<string>();
+
+  if (rootStat?.isDirectory() && !rootStat.isSymbolicLink()) {
+    await collectExistingIRTree(
+      rootDir,
+      "",
+      existingFiles,
+      existingDirs,
+      nonRegularEntries,
+    );
+  }
+
+  const pathsToRemove = new Set<string>(nonRegularEntries);
+  for (const file of existingFiles) {
+    if (file === GENERATED_IR_MANIFEST) continue;
+    if (!desiredFiles.has(file) || desiredDirs.has(file)) {
+      pathsToRemove.add(file);
+    }
+  }
+  for (const dir of existingDirs) {
+    if (desiredFiles.has(dir)) {
+      pathsToRemove.add(dir);
+    }
+  }
+
+  const filesToWrite: Array<{ file: string; source: string }> = [];
+  for (const { file, source } of prepared.files) {
+    if (existingFiles.has(file) && !pathsToRemove.has(file)) {
+      const outputFile = path.resolve(rootDir, ...file.split("/"));
+      const existingContent = await fs
+        .readFile(outputFile, "utf-8")
+        .catch(() => undefined);
+      if (existingContent === source) continue;
+    }
+    filesToWrite.push({ file, source });
+  }
+
+  const staleEmptyDirs = [...existingDirs]
+    .filter(
+      (dir) =>
+        !desiredDirs.has(dir) &&
+        !pathsToRemove.has(dir) &&
+        !isDescendantOfAny(dir, pathsToRemove),
+    )
+    .sort((left, right) => right.length - left.length);
+
+  let manifestUnchanged = false;
+  if (
+    existingFiles.has(GENERATED_IR_MANIFEST) &&
+    !nonRegularEntries.has(GENERATED_IR_MANIFEST)
+  ) {
+    const existingManifest = await fs
+      .readFile(manifestFile, "utf-8")
+      .catch(() => undefined);
+    manifestUnchanged = existingManifest === prepared.manifest;
+  }
+
+  if (
+    filesToWrite.length === 0 &&
+    pathsToRemove.size === 0 &&
+    staleEmptyDirs.length === 0 &&
+    manifestUnchanged
+  ) {
+    return;
+  }
+
+  if (
+    existingFiles.has(GENERATED_IR_MANIFEST) ||
+    nonRegularEntries.has(GENERATED_IR_MANIFEST)
+  ) {
+    await fs.rm(manifestFile, { recursive: true, force: true });
+  }
+
+  await fs.mkdir(rootDir, { recursive: true });
+
+  for (const relativePath of pathsToRemove) {
+    const targetPath = path.resolve(rootDir, ...relativePath.split("/"));
+    await fs.rm(targetPath, { recursive: true, force: true });
+  }
+
+  for (const dir of staleEmptyDirs) {
+    const dirPath = path.resolve(rootDir, ...dir.split("/"));
+    await fs.rm(dirPath, { recursive: true, force: true });
+  }
+
+  for (const { file, source } of filesToWrite) {
     const outputFile = path.resolve(rootDir, ...file.split("/"));
     await fs.mkdir(path.dirname(outputFile), { recursive: true });
     await fs.writeFile(outputFile, source, "utf-8");
   }
 
-  const manifestFile = path.join(rootDir, GENERATED_IR_MANIFEST);
   try {
     await fs.writeFile(manifestFile, prepared.manifest, "utf-8");
   } catch (error) {
     await fs.rm(manifestFile, { force: true }).catch(() => {});
     throw error;
+  }
+}
+
+function isDescendantOfAny(
+  relativePath: string,
+  ancestors: ReadonlySet<string>,
+): boolean {
+  if (ancestors.size === 0) return false;
+  let slash = relativePath.indexOf("/");
+  while (slash !== -1) {
+    if (ancestors.has(relativePath.slice(0, slash))) return true;
+    slash = relativePath.indexOf("/", slash + 1);
+  }
+  return false;
+}
+
+async function collectExistingIRTree(
+  currentDir: string,
+  relativePrefix: string,
+  files: Set<string>,
+  dirs: Set<string>,
+  nonRegularEntries: Set<string>,
+): Promise<void> {
+  const entries = await fs.readdir(currentDir, { withFileTypes: true });
+  for (const entry of entries) {
+    const relativePath = relativePrefix
+      ? `${relativePrefix}/${entry.name}`
+      : entry.name;
+    if (entry.isSymbolicLink()) {
+      nonRegularEntries.add(relativePath);
+    } else if (entry.isDirectory()) {
+      dirs.add(relativePath);
+      await collectExistingIRTree(
+        path.join(currentDir, entry.name),
+        relativePath,
+        files,
+        dirs,
+        nonRegularEntries,
+      );
+    } else if (entry.isFile()) {
+      files.add(relativePath);
+    } else {
+      nonRegularEntries.add(relativePath);
+    }
   }
 }
 

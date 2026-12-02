@@ -52,9 +52,27 @@ export interface ServerFunctionRegistry {
   dispatch(id: unknown, args: unknown): Promise<DispatchResult>;
 }
 
+export interface ServerFunctionRegistryOptions {
+  /** Optional error hook invoked when a server function throws an unexpected error. */
+  onError?: (error: unknown, info: { fnId: string }) => void;
+}
+
 class ServerFunctionRegistryImpl implements ServerFunctionRegistry {
   declare readonly [serverFunctionRegistryBrand]: true;
   readonly #functions = new Map<string, ServerFn<unknown[], unknown>>();
+  readonly #onError?: ServerFunctionRegistryOptions["onError"];
+
+  constructor(options: ServerFunctionRegistryOptions = {}) {
+    if (
+      options.onError !== undefined &&
+      typeof options.onError !== "function"
+    ) {
+      throw new Error(
+        "[evjs] createServerFunctionRegistry() onError must be a function.",
+      );
+    }
+    this.#onError = options.onError;
+  }
 
   register<Args extends unknown[], Result>(
     id: string,
@@ -108,6 +126,18 @@ class ServerFunctionRegistryImpl implements ServerFunctionRegistry {
           data: serverError.data,
         };
       }
+      if (this.#onError) {
+        try {
+          this.#onError(error, { fnId: id });
+        } catch (hookError) {
+          console.error(
+            `[evjs] Server function "${id}" onError hook failed:`,
+            hookError,
+          );
+        }
+      } else {
+        console.error(`[evjs] Server function "${id}" failed:`, error);
+      }
       const safeMessage = isProductionRuntime()
         ? "Internal server error"
         : formatThrownValue(error);
@@ -131,8 +161,10 @@ const SERVER_FUNCTION_REGISTRY_STORE = Symbol.for(
 const serverFunctionRegistryStore = getServerFunctionRegistryStore();
 
 /** Create an isolated registry for one server application. */
-export function createServerFunctionRegistry(): ServerFunctionRegistry {
-  const registry = new ServerFunctionRegistryImpl();
+export function createServerFunctionRegistry(
+  options?: ServerFunctionRegistryOptions,
+): ServerFunctionRegistry {
+  const registry = new ServerFunctionRegistryImpl(options);
   serverFunctionRegistryStore.instances.add(registry);
   return Object.freeze(registry);
 }

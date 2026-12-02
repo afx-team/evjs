@@ -47,21 +47,148 @@ export function isHttpBodyStatus(value: unknown): value is number {
   );
 }
 
+const HEADER_NAME_PATTERN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+
+function isValidHeaderName(value: unknown): value is string {
+  return typeof value === "string" && HEADER_NAME_PATTERN.test(value);
+}
+
+function isValidHeaderValue(value: unknown): value is string {
+  return typeof value === "string" && !/[\r\n]/.test(value);
+}
+
+function readHeadersInitEntriesFallback(
+  value: unknown,
+): Array<[string, string]> | undefined {
+  if (value === undefined) return [];
+  if (value === null || typeof value !== "object") return undefined;
+
+  const entries: Array<[string, string]> = [];
+  if (Array.isArray(value)) {
+    for (const pair of value) {
+      if (
+        !Array.isArray(pair) ||
+        pair.length !== 2 ||
+        !isValidHeaderName(pair[0]) ||
+        !isValidHeaderValue(pair[1])
+      ) {
+        return undefined;
+      }
+      entries.push([pair[0].toLowerCase(), pair[1]]);
+    }
+    return entries;
+  }
+
+  if (typeof (value as { forEach?: unknown }).forEach === "function") {
+    let valid = true;
+    (
+      value as { forEach: (cb: (val: unknown, key: unknown) => void) => void }
+    ).forEach((headerValue, headerName) => {
+      if (!isValidHeaderName(headerName) || !isValidHeaderValue(headerValue)) {
+        valid = false;
+        return;
+      }
+      entries.push([headerName.toLowerCase(), headerValue]);
+    });
+    return valid ? entries : undefined;
+  }
+
+  for (const [headerName, headerValue] of Object.entries(value)) {
+    if (!isValidHeaderName(headerName) || !isValidHeaderValue(headerValue)) {
+      return undefined;
+    }
+    entries.push([headerName.toLowerCase(), headerValue]);
+  }
+  return entries;
+}
+
+interface HeadersInstanceLike {
+  entries(): IterableIterator<[string, string]>;
+  forEach(callback: (value: string, name: string) => void): void;
+  set(name: string, value: string): void;
+}
+
+type HeadersInitLike =
+  | HeadersInstanceLike
+  | { forEach(callback: (value: string, name: string) => void): void }
+  | Iterable<readonly [string, string]>
+  | readonly (readonly [string, string])[]
+  | Record<string, string>;
+
+type HeadersCtorLike = new (init?: unknown) => HeadersInstanceLike;
+
+function getHeadersConstructor(): HeadersCtorLike | undefined {
+  return (globalThis as { Headers?: HeadersCtorLike }).Headers;
+}
+
+/**
+ * Normalize HeadersInit entries into lowercase `[name, value]` pairs without
+ * requiring a global `Headers` constructor (safe on legacy H5 WebViews).
+ */
+export function normalizeHeaderEntries(
+  value: HeadersInitLike | undefined,
+): Array<[string, string]> {
+  if (value === undefined) return [];
+  const HeadersConstructor = getHeadersConstructor();
+  if (HeadersConstructor) {
+    return [...new HeadersConstructor(value).entries()];
+  }
+  const entries = readHeadersInitEntriesFallback(value);
+  if (!entries) {
+    throw new TypeError("[evjs] Invalid HeadersInit value.");
+  }
+  const merged = new Map<string, string>();
+  for (const [name, headerValue] of entries) {
+    const existing = merged.get(name);
+    merged.set(
+      name,
+      existing === undefined ? headerValue : `${existing}, ${headerValue}`,
+    );
+  }
+  return [...merged.entries()];
+}
+
+/**
+ * Merge one or more HeadersInit inputs into a `Headers` instance when supported,
+ * or a lowercase plain record fallback on legacy H5 engines without `Headers`.
+ */
+export function mergeHeadersInit(
+  ...values: Array<HeadersInitLike | undefined>
+): HeadersInstanceLike | Record<string, string> {
+  const HeadersConstructor = getHeadersConstructor();
+  if (HeadersConstructor) {
+    const headers = new HeadersConstructor();
+    for (const value of values) {
+      if (!value) continue;
+      new HeadersConstructor(value).forEach((headerValue, headerName) => {
+        headers.set(headerName, headerValue);
+      });
+    }
+    return headers;
+  }
+  const record: Record<string, string> = {};
+  for (const value of values) {
+    if (!value) continue;
+    for (const [headerName, headerValue] of normalizeHeaderEntries(value)) {
+      record[headerName] = headerValue;
+    }
+  }
+  return record;
+}
+
 /** Type guard: returns true if value can be passed to the Headers constructor. */
 export function isHeadersInit(value: unknown): boolean {
   if (value === null) return false;
-  const HeadersConstructor = (
-    globalThis as {
-      Headers?: new (init?: unknown) => unknown;
+  const HeadersConstructor = getHeadersConstructor();
+  if (HeadersConstructor) {
+    try {
+      new HeadersConstructor(value);
+      return true;
+    } catch {
+      return false;
     }
-  ).Headers;
-  if (!HeadersConstructor) return false;
-  try {
-    new HeadersConstructor(value);
-    return true;
-  } catch {
-    return false;
   }
+  return readHeadersInitEntriesFallback(value) !== undefined;
 }
 
 /** Type guard: returns true if value is the application/json media type. */

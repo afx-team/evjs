@@ -368,6 +368,8 @@ async function materializeTestPlan(options: {
       cwd: options.cwd,
       config: options.config,
       logger: console as never,
+      hasPlugin: () => false,
+      getPluginIRState: () => undefined,
       addWatchFile() {},
     },
   });
@@ -481,6 +483,8 @@ async function emitFrameworkArtifacts(options: {
         cwd: options.cwd,
         config: options.config,
         logger: console as never,
+        hasPlugin: () => false,
+        getPluginIRState: () => undefined,
         addWatchFile() {},
       },
       html: {
@@ -2697,6 +2701,8 @@ describe("webpackAdapter dev", () => {
               cwd,
               config: frameworkConfig,
               logger: console as never,
+              hasPlugin: () => false,
+              getPluginIRState: () => undefined,
               addWatchFile() {},
             },
             isRebuild: options.isRebuild,

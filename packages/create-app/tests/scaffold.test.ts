@@ -451,6 +451,46 @@ describe("create-app scaffolding", () => {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
   }, 30_000);
+
+  it("evaluates template exclusions relative to templateRoot even when installed inside node_modules", () => {
+    const installedTemplateRoot = path.join(
+      "/tmp/npx-cache/node_modules/@evjs/create-app/templates/basic",
+    );
+
+    expect(
+      shouldCopyTemplatePath(installedTemplateRoot, installedTemplateRoot),
+    ).toBe(true);
+    expect(
+      shouldCopyTemplatePath(
+        path.join(installedTemplateRoot, "package.json"),
+        installedTemplateRoot,
+      ),
+    ).toBe(true);
+    expect(
+      shouldCopyTemplatePath(
+        path.join(installedTemplateRoot, "src", "pages", "page.tsx"),
+        installedTemplateRoot,
+      ),
+    ).toBe(true);
+    expect(
+      shouldCopyTemplatePath(
+        path.join(installedTemplateRoot, "node_modules", "pkg", "index.js"),
+        installedTemplateRoot,
+      ),
+    ).toBe(false);
+    expect(
+      shouldCopyTemplatePath(
+        path.join(installedTemplateRoot, "dist", "index.html"),
+        installedTemplateRoot,
+      ),
+    ).toBe(false);
+    expect(
+      shouldCopyTemplatePath(
+        path.join(installedTemplateRoot, "src", "route-types.d.ts"),
+        installedTemplateRoot,
+      ),
+    ).toBe(false);
+  });
 });
 
 async function loadDerefTemplateHelpers(): Promise<{

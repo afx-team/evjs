@@ -6,6 +6,7 @@ import {
   getUrlStringValidationError,
   isBuildIdentifier,
   isHeadersInit,
+  mergeHeadersInit,
   normalizeRoutePathname,
   type PathPatternValidationError,
   pageRoutePathShapeFromPath,
@@ -183,6 +184,12 @@ export function getGlobalRuntimeTransport():
  * endpoints using the legacy Server Function/RSC bootstrap. The application
  * HTTP client uses its own application/build-scoped transport binding.
  */
+export function mergeClientHeaders(
+  ...values: Array<HeadersInit | undefined>
+): HeadersInit {
+  return mergeHeadersInit(...values) as HeadersInit;
+}
+
 export function resolveClientRuntimeTransport(
   runtime: Pick<ClientRuntime, "runtime">,
 ): ClientRuntimeTransport | undefined {
@@ -192,10 +199,7 @@ export function resolveClientRuntimeTransport(
   const defaults = getGlobalRuntimeTransport();
   if (!transport || !hasClientRuntimeTransport(transport)) return defaults;
   if (!defaults) return transport;
-  const headers = new Headers(defaults.headers);
-  new Headers(transport.headers).forEach((value, name) => {
-    headers.set(name, value);
-  });
+  const headers = mergeClientHeaders(defaults.headers, transport.headers);
   return {
     baseUrl: defaults.baseUrl,
     credentials: transport.credentials ?? defaults.credentials,

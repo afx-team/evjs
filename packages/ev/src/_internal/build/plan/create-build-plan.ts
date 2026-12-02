@@ -496,7 +496,11 @@ export function createBuildPlan(
   validateRuntimeEndpointConflicts(coreGraph, runtimeServer);
   validatePageBuildContracts(graph);
   const serverRenderers = createServerRenderers(graph);
-  const entries = createEntries(config, graph, serverRenderers);
+  const eagerPageIds =
+    options.eagerPageIds !== undefined
+      ? new Set(options.eagerPageIds)
+      : undefined;
+  const entries = createEntries(config, graph, serverRenderers, eagerPageIds);
   const html = createHtmlPlans(graph);
   validateBuildOutputNames(entries, html);
   const server = createServerPlan(config, graph, serverRenderers);
@@ -617,10 +621,13 @@ function createEntries(
   config: BuildPlanConfig,
   graph: BuildPlanFacts,
   serverRenderers: ServerRenderPlan[],
+  eagerPageIds?: ReadonlySet<string>,
 ): BuildEntry[] {
   const entries: BuildEntry[] = [];
   const pages = Object.values(graph.pages);
   const apps = Object.values(graph.apps);
+  const lazySpaRoutes =
+    config.routing?.mode === "spa" && config.routing.lazyRoutes === true;
 
   for (const app of apps) {
     if (isClientlessStaticDocumentApp(graph, app.id)) continue;
@@ -635,7 +642,12 @@ function createEntries(
       metadata: {
         type: "pages-app",
         ...(app.basepath ? { basepath: app.basepath } : {}),
-        routes: createPagesAppRoutes(graph, app.id),
+        ...(lazySpaRoutes ? { lazyRoutes: true } : {}),
+        routes: createPagesAppRoutes(
+          graph,
+          app.id,
+          lazySpaRoutes ? eagerPageIds : undefined,
+        ),
         mount: app.mount ?? "#app",
         ...(app.rootModule ? { rootModule: app.rootModule } : {}),
       },
@@ -707,6 +719,7 @@ function withBasepath(pathname: string, basepath?: string): string {
 function createPagesAppRoutes(
   graph: BuildPlanFacts,
   appId: string,
+  eagerPageIds?: ReadonlySet<string>,
 ): PagesAppRouteNode[] {
   return graph.routes.flatMap<PagesAppRouteNode>((route) => {
     if (route.appId !== appId) return [];
@@ -720,6 +733,9 @@ function createPagesAppRoutes(
       route.target?.kind === "page"
         ? clonePageMetadata(graph.pages[route.target.pageId]?.metadata)
         : undefined;
+    const forceEager =
+      route.target?.kind === "page" &&
+      Boolean(eagerPageIds?.has(route.target.pageId));
     return [
       {
         id: route.id,
@@ -734,6 +750,7 @@ function createPagesAppRoutes(
         ...(route.notFoundModule
           ? { notFoundModule: route.notFoundModule }
           : {}),
+        ...(forceEager ? { lazy: false as const } : {}),
         ...(metadata ? { metadata } : {}),
       },
     ];

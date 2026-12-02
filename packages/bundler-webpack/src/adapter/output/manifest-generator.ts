@@ -2,19 +2,21 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   assertBundlerEmittedFiles,
-  assertPortableRelativeArtifactPath,
+  assertBundlerServerJavaScriptInventory,
   assertPortableRelativeBrowserArtifactPath,
   type BundlerBuildFacts,
+  cloneEntryAssetGroups,
+  isJavaScriptStatsAsset,
+  normalizeStatsAssetName,
   portableArtifactPathsConflict,
+  readBundlerEmittedFiles,
+  readBundlerEntrypointAssets,
   resolveBuildOutputPaths,
   resolveBundlerClientEntryAssets,
   resolveBundlerServerEntryAssets,
 } from "@evjs/ev/_internal/build";
 import type { AssetGroup, BuildPlan } from "@evjs/shared/manifest";
-import {
-  assertBuildOutputLinkInputClientAssets,
-  assertServerRelativeArtifactPath,
-} from "@evjs/shared/manifest";
+import { assertBuildOutputLinkInputClientAssets } from "@evjs/shared/manifest";
 
 export interface WebpackStatsAsset {
   info?: {
@@ -54,7 +56,7 @@ export class WebpackManifestGenerator {
       this.plan.mode === "development"
         ? readWebpackHotUpdateAssetNames(this.clientStats)
         : undefined;
-    const clientEntrypoints = readEntrypointAssets(this.clientStats, {
+    const clientEntrypoints = readBundlerEntrypointAssets(this.clientStats, {
       excludedJavaScriptAssets: excludedClientAssets,
     });
     this.clientEntryAssets = resolveBundlerClientEntryAssets(
@@ -69,7 +71,7 @@ export class WebpackManifestGenerator {
 
     this.serverEntryAssets = resolveBundlerServerEntryAssets(
       this.plan,
-      readEntrypointAssets(this.serverStats),
+      readBundlerEntrypointAssets(this.serverStats),
       "Webpack server stats",
     );
     assertSelfContainedWebpackServerEntries(
@@ -104,8 +106,8 @@ export class WebpackManifestGenerator {
 
     const facts: BundlerBuildFacts = {
       ...(Object.keys(emittedFiles).length > 0 ? { emittedFiles } : {}),
-      clientEntryAssets: cloneEntryAssets(this.clientEntryAssets),
-      serverEntryAssets: cloneEntryAssets(this.serverEntryAssets),
+      clientEntryAssets: cloneEntryAssetGroups(this.clientEntryAssets),
+      serverEntryAssets: cloneEntryAssetGroups(this.serverEntryAssets),
       rscManifests: readRscManifests(outputPaths.clientDir),
     };
     assertBundlerEmittedFiles(facts.emittedFiles);
@@ -116,22 +118,9 @@ export class WebpackManifestGenerator {
 export function readWebpackEmittedFiles(
   stats: WebpackStatsLike | undefined,
 ): string[] | undefined {
-  if (!stats?.assets) return undefined;
-
-  const files: string[] = [];
-  const seen = new Set<string>();
-  for (const asset of stats.assets) {
-    const rawName = typeof asset === "string" ? asset : asset.name;
-    if (rawName === undefined) continue;
-    const name = assertPortableRelativeArtifactPath(
-      normalizeAssetName(rawName),
-      `Webpack emitted asset ${JSON.stringify(rawName)}`,
-    );
-    if (seen.has(name)) continue;
-    seen.add(name);
-    files.push(name);
-  }
-  return files;
+  return readBundlerEmittedFiles(stats, "Webpack", {
+    skipUndefinedNames: true,
+  });
 }
 
 export function readServerPublicAssetFiles(
@@ -149,7 +138,7 @@ export function readServerNonExecutableAssetFiles(
   for (const entrypoint of Object.values(stats?.entrypoints ?? {})) {
     for (const asset of entrypoint.assets ?? []) {
       const rawName = typeof asset === "string" ? asset : asset.name;
-      const name = normalizeAssetName(rawName);
+      const name = normalizeStatsAssetName(rawName);
       if (!name?.endsWith(".css")) continue;
       files.push(
         assertPortableRelativeBrowserArtifactPath(
@@ -164,7 +153,7 @@ export function readServerNonExecutableAssetFiles(
     ...(stats?.buildOnlyAssets ?? []),
   ]) {
     const rawName = typeof asset === "string" ? asset : asset.name;
-    const name = normalizeAssetName(rawName);
+    const name = normalizeStatsAssetName(rawName);
     if (!name || isServerExecutableArtifact(name)) continue;
     files.push(
       assertPortableRelativeBrowserArtifactPath(
@@ -177,7 +166,7 @@ export function readServerNonExecutableAssetFiles(
 }
 
 function isServerExecutableArtifact(name: string): boolean {
-  return isJavaScriptAsset(name) || /\.(?:[cm]?js)\.map$/iu.test(name);
+  return isJavaScriptStatsAsset(name) || /\.(?:[cm]?js)\.map$/iu.test(name);
 }
 
 function mergePortableFiles(...groups: string[][]): string[] {
@@ -209,36 +198,6 @@ function includeAdapterStatsFile(files: string[]): string[] {
   return [...files, "stats.json"];
 }
 
-function readEntrypointAssets(
-  stats: WebpackStatsLike | undefined,
-  options: { excludedJavaScriptAssets?: ReadonlySet<string> } = {},
-): Record<string, AssetGroup> {
-  const byName: Record<string, AssetGroup> = {};
-
-  for (const [name, entry] of Object.entries(stats?.entrypoints ?? {})) {
-    const assets = emptyAssets();
-    for (const asset of entry.assets ?? []) {
-      const assetName =
-        typeof asset === "string"
-          ? normalizeAssetName(asset)
-          : normalizeAssetName(asset.name);
-      if (
-        assetName &&
-        isJavaScriptAsset(assetName) &&
-        !options.excludedJavaScriptAssets?.has(assetName)
-      ) {
-        assets.js.push(assetName);
-      } else if (assetName?.endsWith(".css")) {
-        assets.css.push(assetName);
-      }
-    }
-
-    defineRecordValue(byName, name, dedupeAssets(assets));
-  }
-
-  return byName;
-}
-
 function readWebpackHotUpdateAssetNames(
   stats: WebpackStatsLike | undefined,
 ): Set<string> {
@@ -247,32 +206,10 @@ function readWebpackHotUpdateAssetNames(
     if (typeof asset === "string" || !asset.info?.hotModuleReplacement) {
       continue;
     }
-    const name = normalizeAssetName(asset.name);
+    const name = normalizeStatsAssetName(asset.name);
     if (name) names.add(name);
   }
   return names;
-}
-
-function emptyAssets(): AssetGroup {
-  return { js: [], css: [] };
-}
-
-function dedupeAssets(assets: AssetGroup): AssetGroup {
-  return {
-    js: [...new Set(assets.js)],
-    css: [...new Set(assets.css)],
-  };
-}
-
-function cloneEntryAssets(
-  entries: Record<string, AssetGroup>,
-): Record<string, AssetGroup> {
-  return Object.fromEntries(
-    Object.entries(entries).map(([name, assets]) => [
-      name,
-      { js: [...assets.js], css: [...assets.css] },
-    ]),
-  );
 }
 
 function assertSelfContainedWebpackServerEntries(
@@ -286,17 +223,19 @@ function assertSelfContainedWebpackServerEntries(
   const buildEntries = plan.entries.filter(
     (entry) => entry.environment === "server" && entry.phase === "build",
   );
-  assertExactServerJavaScriptInventory(
+  assertBundlerServerJavaScriptInventory(
     "Webpack runtime server stats",
     stats?.assets,
     runtimeEntries.flatMap(
       (entry) => getOwn(entryAssets, entry.name)?.js ?? [],
     ),
+    { rejectUnowned: true },
   );
-  assertExactServerJavaScriptInventory(
+  assertBundlerServerJavaScriptInventory(
     "Webpack build-only server stats",
     stats?.buildOnlyAssets,
     buildEntries.flatMap((entry) => getOwn(entryAssets, entry.name)?.js ?? []),
+    { rejectUnowned: true },
   );
 }
 
@@ -305,65 +244,6 @@ function getOwn<T>(
   key: string,
 ): T | undefined {
   return Object.hasOwn(record, key) ? record[key] : undefined;
-}
-
-function defineRecordValue<T>(
-  record: Record<string, T>,
-  key: string,
-  value: T,
-): void {
-  Object.defineProperty(record, key, {
-    configurable: true,
-    enumerable: true,
-    value,
-    writable: true,
-  });
-}
-
-function assertExactServerJavaScriptInventory(
-  source: string,
-  assets: Array<string | WebpackStatsAsset> | undefined,
-  ownedJavaScript: readonly string[],
-): void {
-  if (assets === undefined) {
-    if (ownedJavaScript.length === 0) return;
-    throw new Error(
-      `[evjs] ${source} must provide a complete emitted asset inventory for ${ownedJavaScript.length} server entry asset(s).`,
-    );
-  }
-  const emittedJavaScript = new Set<string>();
-  for (const asset of assets) {
-    const rawName = typeof asset === "string" ? asset : asset.name;
-    const name = normalizeAssetName(rawName);
-    if (!name || !isJavaScriptAsset(name)) continue;
-    emittedJavaScript.add(
-      assertServerRelativeArtifactPath(
-        name,
-        `${source} JavaScript asset ${JSON.stringify(rawName)}`,
-      ),
-    );
-  }
-  const owned = new Set(ownedJavaScript);
-  for (const asset of owned) {
-    if (emittedJavaScript.has(asset)) continue;
-    throw new Error(
-      `[evjs] ${source} are missing exact server entry JavaScript asset "${asset}" from the complete emitted inventory.`,
-    );
-  }
-  for (const asset of emittedJavaScript) {
-    if (owned.has(asset)) continue;
-    throw new Error(
-      `[evjs] ${source} emitted unowned JavaScript asset "${asset}". Every server entry must be self-contained in its exact entry asset.`,
-    );
-  }
-}
-
-function normalizeAssetName(name: string | undefined): string | undefined {
-  return name?.replace(/^\.\//, "");
-}
-
-function isJavaScriptAsset(name: string): boolean {
-  return /\.(?:cjs|mjs|js)$/.test(name);
 }
 
 function readRscManifests(clientDir: string):

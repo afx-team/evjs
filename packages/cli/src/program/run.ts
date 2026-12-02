@@ -7,7 +7,12 @@ import { build, prepare, runDev } from "../api/framework-commands.js";
 import { bundleAnalysisActions } from "../commands/analyze/runtime.js";
 import { runInspectCommand } from "../commands/inspect/command.js";
 import { type DefaultBundlerConfig, loadConfig } from "../config/load.js";
-import { runCliProgram } from "./command-program.js";
+import {
+  assertValidCliExtensions,
+  type EvCliExtensions,
+  type EvCliRunner,
+  runCliProgram,
+} from "./command-program.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -52,24 +57,39 @@ function configureLogging(): Promise<void> {
 
 export async function runCli(
   argv: readonly string[] = process.argv,
+  extensions?: EvCliExtensions,
 ): Promise<number> {
+  assertValidCliExtensions(extensions);
   await configureLogging();
   const logger = getLogger(["evjs", "cli"]);
 
-  return runCliProgram(argv, {
-    version: pkg.version,
-    cwd: () => process.cwd(),
-    loadConfig: (cwd, options) =>
-      loadConfig<DefaultBundlerConfig>(cwd, options),
-    dev: (config, options) => runDev(config, options, true),
-    build,
-    analysis: bundleAnalysisActions,
-    prepare,
-    inspect: runInspectCommand,
-    writeStdout: (output) => process.stdout.write(output),
-    writeStderr: (output) => process.stderr.write(output),
-    reportError(summary, error) {
-      logger.error`${summary}: ${error}`;
+  return runCliProgram(
+    argv,
+    {
+      version: pkg.version,
+      cwd: () => process.cwd(),
+      loadConfig: (cwd, options) =>
+        loadConfig<DefaultBundlerConfig>(cwd, options),
+      dev: (config, options) => runDev(config, options, true),
+      build,
+      analysis: bundleAnalysisActions,
+      prepare,
+      inspect: runInspectCommand,
+      writeStdout: (output) => process.stdout.write(output),
+      writeStderr: (output) => process.stderr.write(output),
+      reportError(summary, error) {
+        logger.error`${summary}: ${error}`;
+      },
     },
-  });
+    extensions,
+  );
+}
+
+export function createEvCli(extensions?: EvCliExtensions): EvCliRunner {
+  assertValidCliExtensions(extensions);
+  return {
+    run(argv: readonly string[] = process.argv): Promise<number> {
+      return runCli(argv, extensions);
+    },
+  };
 }

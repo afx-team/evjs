@@ -1298,6 +1298,8 @@ async function createGeneratedPlan(
       mode,
       config,
       logger: {} as never,
+      hasPlugin: () => false,
+      getPluginIRState: () => undefined,
       addWatchFile() {},
     },
     plan: createBuildPlan(buildConfig, graph, { mode }),

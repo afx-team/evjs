@@ -49,6 +49,16 @@ export function createPagesAppEntryMainSource(
   importFile: ImportFile,
   autoStart = true,
 ): string[] {
+  const isLazyPageRoute = (
+    route: PagesAppEntryMetadata["routes"][number],
+  ): boolean =>
+    metadata.lazyRoutes === true &&
+    route.lazy !== false &&
+    Boolean(route.module) &&
+    (route.kind === undefined || route.kind === "page") &&
+    route.target?.kind !== "group" &&
+    route.target?.kind !== "redirect";
+
   const imports = [
     `import { createPagesApp, startPagesApp } from "@evjs/ev/_internal/client";`,
     ...(metadata.wrappers ?? []).map(
@@ -63,7 +73,7 @@ export function createPagesAppEntryMainSource(
         )};`
       : "",
     ...metadata.routes.flatMap((route, index) =>
-      route.module
+      route.module && !isLazyPageRoute(route)
         ? [
             `import * as routeModule${index} from ${JSON.stringify(
               importFile(route.module),
@@ -104,14 +114,22 @@ export function createPagesAppEntryMainSource(
       routeKind = "redirect";
     }
 
+    const lazyRoute = isLazyPageRoute(route);
+    const staticBoundaryModule = lazyRoute
+      ? createLazyRouteStaticBoundaryExpression(route, index)
+      : undefined;
+
     const properties = [
       route.id ? `id: ${JSON.stringify(route.id)}` : "",
       `path: ${JSON.stringify(route.path)}`,
       route.parentId ? `parentId: ${JSON.stringify(route.parentId)}` : "",
       routeKind ? `kind: ${JSON.stringify(routeKind)}` : "",
-      route.module
-        ? `module: ${createRouteModuleExpression(route, index)}`
-        : "",
+      lazyRoute && route.module
+        ? `lazyModule: () => import(${JSON.stringify(importFile(route.module))})`
+        : route.module
+          ? `module: ${createRouteModuleExpression(route, index)}`
+          : "",
+      staticBoundaryModule ? `module: ${staticBoundaryModule}` : "",
       route.target?.kind === "redirect"
         ? `redirect: ${JSON.stringify(route.target.to)}`
         : "",
@@ -201,6 +219,27 @@ export function createReactComponentPageEntryMainSource(
     `const mod = createGeneratedReactPageEntry(${layers.length > 0 ? "PageWithLayers" : "Component"}, ${JSON.stringify(entryOptions)}, import.meta.url);`,
     "export default mod;",
   ];
+}
+
+function createLazyRouteStaticBoundaryExpression(
+  route: PagesAppEntryMetadata["routes"][number],
+  index: number,
+): string | undefined {
+  const properties = [];
+  if (route.errorModule) {
+    properties.push(
+      `errorComponent: routeErrorModule${index}.default ?? routeErrorModule${index}.errorComponent`,
+    );
+  }
+  if (route.notFoundModule) {
+    properties.push(
+      `notFoundComponent: routeNotFoundModule${index}.default ?? routeNotFoundModule${index}.notFoundComponent`,
+    );
+  }
+  if (properties.length === 0) {
+    return undefined;
+  }
+  return `{ ${properties.join(", ")} }`;
 }
 
 function createRouteModuleExpression(

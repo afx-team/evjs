@@ -585,7 +585,7 @@ function createBootstrapRuntime(
   };
 }
 
-function scheduleRscRuntimeStart(): void {
+export function scheduleRscRuntimeStart(): void {
   if (runtimeStarted || typeof document === "undefined") return;
 
   const start = () => {
@@ -607,5 +607,3 @@ function scheduleRscRuntimeStart(): void {
 
   void Promise.resolve().then(start);
 }
-
-scheduleRscRuntimeStart();

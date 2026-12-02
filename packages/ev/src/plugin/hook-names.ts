@@ -6,6 +6,7 @@ export const PLUGIN_HOOK_NAMES = [
   "transformOutput",
   "transformHtml",
   "afterBuild",
+  "inspect",
   "dispose",
 ] as const;
 

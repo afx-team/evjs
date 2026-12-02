@@ -64,6 +64,7 @@ export async function analyzeAndMaterializeFrameworkIR<TBundlerCfg>(
   analysis: GraphAnalysisResult;
   generatedIR: GeneratedIRImage;
   plan: BuildPlan;
+  pluginStates: ReadonlyMap<string, unknown>;
 }> {
   const planOptions: CreateBuildPlanOptions = {
     mode: options.mode,
@@ -73,9 +74,11 @@ export async function analyzeAndMaterializeFrameworkIR<TBundlerCfg>(
       createBuildGenerationId(options.plan?.mode ?? options.mode),
   };
 
-  async function prepare(
-    analysis: GraphAnalysisResult,
-  ): Promise<{ image: GeneratedIRImage; plan: BuildPlan }> {
+  async function prepare(analysis: GraphAnalysisResult): Promise<{
+    image: GeneratedIRImage;
+    plan: BuildPlan;
+    pluginStates: ReadonlyMap<string, unknown>;
+  }> {
     return prepareFrameworkIR({
       cwd: options.cwd,
       mode: options.mode,
@@ -83,7 +86,12 @@ export async function analyzeAndMaterializeFrameworkIR<TBundlerCfg>(
       graph: analysis.graph,
       plugins: options.config.plugins,
       pluginContext: options.pluginContext,
-      plan: createBuildPlan(options.config, analysis.graph, planOptions),
+      plan: createBuildPlan(options.config, analysis.graph, {
+        ...planOptions,
+        ...(analysis.eagerPageIds
+          ? { eagerPageIds: analysis.eagerPageIds }
+          : {}),
+      }),
     });
   }
 
@@ -113,10 +121,10 @@ export async function analyzeAndMaterializeFrameworkIR<TBundlerCfg>(
       ...(pageConfigs ? { pageConfigs } : {}),
     });
     options.onAnalysis?.(analysis);
-    const { image, plan } = await prepare(analysis);
+    const { image, plan, pluginStates } = await prepare(analysis);
     const nextAliases = getFrameworkSourceAliases(options.cwd, plan);
     if (haveSameAliases(aliases, nextAliases)) {
-      return { analysis, generatedIR: image, plan };
+      return { analysis, generatedIR: image, plan, pluginStates };
     }
     aliases = nextAliases;
   }

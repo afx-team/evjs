@@ -373,7 +373,10 @@ export async function buildExample(
 async function resolveBundler(
   bundlerName: string,
 ): Promise<BundlerAdapter<unknown> | undefined> {
-  if (bundlerName === "utoopack") return undefined;
+  if (bundlerName === "utoopack") {
+    const { utoopackAdapter } = await import("@evjs/bundler-utoopack");
+    return utoopackAdapter as BundlerAdapter<unknown>;
+  }
   if (bundlerName === "webpack") {
     const { webpackAdapter } = await import("@evjs/bundler-webpack");
     return webpackAdapter as BundlerAdapter<unknown>;

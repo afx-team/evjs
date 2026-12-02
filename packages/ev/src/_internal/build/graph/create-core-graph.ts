@@ -18,7 +18,10 @@ import type {
   ServerRouteNode,
 } from "@evjs/shared/manifest";
 import { assertCoreGraph } from "@evjs/shared/manifest";
-import { analyzePageModuleExports } from "../analysis/page-module-exports.js";
+import {
+  analyzePageModuleExports,
+  requiresEagerPageRouteModule,
+} from "../analysis/page-module-exports.js";
 import {
   extractPprRegionModuleConfig,
   extractPprRegions,
@@ -294,7 +297,7 @@ export async function createCoreGraph(
     options.onSourceDependency,
   );
   validateCoreGraphPageContracts(graph, diagnostics);
-  await diagnosePageModuleRouteLifecycleExports(
+  const eagerPageIds = await diagnosePageModuleRouteLifecycleExports(
     graph,
     cwd,
     sourceCache,
@@ -315,6 +318,7 @@ export async function createCoreGraph(
     graph,
     diagnostics,
     fileDependencies: [...fileDependencies].sort(),
+    ...(eagerPageIds.length > 0 ? { eagerPageIds } : {}),
   };
 }
 
@@ -493,7 +497,8 @@ async function diagnosePageModuleRouteLifecycleExports(
   diagnostics: Diagnostic[],
   beforeSourceRead?: (file: string) => void,
   onSourceDependency?: (file: string) => void,
-): Promise<void> {
+): Promise<string[]> {
+  const eagerPageIds: string[] = [];
   for (const page of Object.values(graph.pages)) {
     const absolute = await resolveProjectSourceAbsolute(
       cwd,
@@ -524,7 +529,11 @@ async function diagnosePageModuleRouteLifecycleExports(
         message: `Page "${page.id}" uses render "${page.render}" and exports browser-only route lifecycle ${exports.routeLifecycle.map((name) => `"${name}"`).join(", ")}. Non-CSR Pages cannot use browser-only route lifecycle exports. Remove these exports or use render: "csr".`,
       });
     }
+    if (page.render === "csr" && requiresEagerPageRouteModule(exports)) {
+      eagerPageIds.push(page.id);
+    }
   }
+  return eagerPageIds.sort();
 }
 
 function derivePprConfig(

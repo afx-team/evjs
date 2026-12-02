@@ -406,6 +406,7 @@ export async function runDevSupervisor<TBundlerCfg>(
       flags: options.flags,
       graph: prepared.graph,
       plan: prepared.plan,
+      pluginStates: prepared.pluginStates,
       registerExitCleanup: options.registerExitCleanup,
       registerWatchFile(file) {
         registerSessionWatchFile(

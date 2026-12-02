@@ -157,6 +157,15 @@ export function formatInspectText(result: InspectFrameworkBuildResult): string {
     });
   }
 
+  if (result.plugins && Object.keys(result.plugins).length > 0) {
+    appendList(
+      lines,
+      "Plugin Inspections",
+      Object.entries(result.plugins),
+      ([pluginId, data]) => `${pluginId}: ${JSON.stringify(data)}`,
+    );
+  }
+
   appendList(lines, "Diagnostics", result.diagnostics, formatDiagnostic);
   lines.push(`File Dependencies: ${result.fileDependencies.length}`);
   lines.push(`Plugin Watch Files: ${result.pluginWatchFiles.length}`);
@@ -196,7 +205,11 @@ function formatDiagnostic(diagnostic: InspectDiagnostic): string {
         : `${diagnostic.line}:${diagnostic.column}`;
   }
   const location = [diagnostic.file, position].filter(Boolean).join(":");
-  const prefix = `[${diagnostic.level}] ${diagnostic.source}`;
+  const sourceLabel = diagnostic.pluginId
+    ? `${diagnostic.source}:${diagnostic.pluginId}`
+    : diagnostic.source;
+  const codeSuffix = diagnostic.code ? ` (${diagnostic.code})` : "";
+  const prefix = `[${diagnostic.level}] ${sourceLabel}${codeSuffix}`;
   return location
     ? `${prefix} ${location} - ${diagnostic.message}`
     : `${prefix} - ${diagnostic.message}`;

@@ -26,8 +26,13 @@ const generatedFrameworkTypeFiles = [
 ] as const;
 const packagedTemplateGitignore = "_gitignore";
 
-export function shouldCopyTemplatePath(src: string): boolean {
-  return !src
+export function shouldCopyTemplatePath(
+  src: string,
+  templateRoot?: string,
+): boolean {
+  const relativePath = templateRoot ? path.relative(templateRoot, src) : src;
+  if (!relativePath || relativePath === ".") return true;
+  return !relativePath
     .split(/[\\/]+/)
     .some((segment) => templateCopyExcludedBasenames.has(segment));
 }
@@ -144,7 +149,7 @@ export async function runCreateAppCli(argv = process.argv): Promise<void> {
       fs.cpSync(templateDir, targetDir, {
         recursive: true,
         dereference: true,
-        filter: shouldCopyTemplatePath,
+        filter: (src) => shouldCopyTemplatePath(src, templateDir),
       });
 
       restoreScaffoldGitignore(targetDir);

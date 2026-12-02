@@ -77,6 +77,11 @@ export interface ReactServerRenderAdapterOptions {
     appHtml: string,
     ctx: ReactServerRenderContext,
   ): ReactServerRenderResult | Promise<ReactServerRenderResult>;
+  /**
+   * Optional error hook invoked for streaming render errors and page prop
+   * serialization failures.
+   */
+  onError?(error: unknown, ctx: ReactServerRenderContext): void;
 }
 
 export interface ReactRscFlightAdapterOptions {
@@ -106,9 +111,24 @@ export function createReactServerRenderAdapter(
 
     const Component = module.default as ComponentType<Record<string, unknown>>;
     const props = await resolveServerRenderProps(options, ctx);
+    const reportRenderError = (error: unknown) => {
+      if (options.onError) {
+        try {
+          options.onError(error, ctx);
+        } catch (hookError) {
+          console.error(
+            "[evjs] createReactServerRenderAdapter() onError hook failed:",
+            hookError,
+          );
+        }
+      } else {
+        console.error("[evjs] React server render error:", error);
+      }
+    };
     const appHtml = await renderReactHtml(
       createPageElement(Component, props, ctx, resolvePageProvider(module)),
       shouldRenderPprShell(ctx) ? "shell" : "complete",
+      reportRenderError,
     );
 
     if (ctx.regionId) {
@@ -127,7 +147,7 @@ export function createReactServerRenderAdapter(
     }
 
     return {
-      html: renderDefaultDocument(appHtml, ctx, props),
+      html: renderDefaultDocument(appHtml, ctx, props, reportRenderError),
     };
   };
 }
@@ -137,6 +157,7 @@ type ReactRenderReadiness = "complete" | "shell";
 async function renderReactHtml(
   element: ReactNode,
   readiness: ReactRenderReadiness = "complete",
+  onError?: (error: unknown) => void,
 ): Promise<string> {
   if (readiness === "shell") {
     return ReactDomServer.renderToString(element);
@@ -149,7 +170,10 @@ async function renderReactHtml(
     return ReactDomServer.renderToString(element);
   }
 
-  const stream = await renderToReadableStream(element);
+  const stream = await renderToReadableStream(
+    element,
+    onError ? { onError } : undefined,
+  );
   await stream.allReady;
   return readReactHtmlStream(stream);
 }
@@ -272,6 +296,10 @@ function assertReactServerRenderAdapterOptions(
   assertOptionalFunction(
     value.renderDocument,
     "createReactServerRenderAdapter() renderDocument",
+  );
+  assertOptionalFunction(
+    value.onError,
+    "createReactServerRenderAdapter() onError",
   );
 }
 
@@ -565,9 +593,10 @@ function renderDefaultDocument(
   appHtml: string,
   ctx: ReactServerRenderContext,
   props: Record<string, unknown>,
+  onError?: (error: unknown) => void,
 ): string {
   const mount = resolveMount(ctx.page?.mount);
-  const runtimeData = renderRequestRuntimeData(ctx, props, mount);
+  const runtimeData = renderRequestRuntimeData(ctx, props, mount, onError);
   const document = ctx.page?.document;
   if (document) {
     return [
@@ -614,13 +643,14 @@ function renderRequestRuntimeData(
     attribute: "id" | "data-evjs-mount";
     value: string;
   },
+  onError?: (error: unknown) => void,
 ): string {
   const rscBootstrap = createRscBootstrap(ctx, mount);
   return [
-    `<script id="__EVJS_PAGE_PROPS__" type="application/json">${serializePageProps(props)}</script>`,
+    `<script id="__EVJS_PAGE_PROPS__" type="application/json">${serializePageProps(props, onError)}</script>`,
     ...(rscBootstrap
       ? [
-          `<script id="__EVJS_RSC_BOOTSTRAP__" type="application/json">${serializePageProps(rscBootstrap)}</script>`,
+          `<script id="__EVJS_RSC_BOOTSTRAP__" type="application/json">${serializePageProps(rscBootstrap, onError)}</script>`,
         ]
       : []),
   ].join("");
@@ -738,7 +768,10 @@ function resolveMount(mount: string | undefined): {
   return { attribute: "data-evjs-mount", value: mount };
 }
 
-function serializePageProps(props: Record<string, unknown>): string {
+function serializePageProps(
+  props: Record<string, unknown>,
+  onError?: (error: unknown) => void,
+): string {
   try {
     return JSON.stringify(props, (_key, value: unknown) => {
       if (
@@ -756,7 +789,12 @@ function serializePageProps(props: Record<string, unknown>): string {
       .replaceAll("<", "\\u003c")
       .replaceAll("\u2028", "\\u2028")
       .replaceAll("\u2029", "\\u2029");
-  } catch {
+  } catch (error) {
+    if (onError) {
+      onError(error);
+    } else {
+      console.error("[evjs] Failed to serialize page props:", error);
+    }
     return "{}";
   }
 }

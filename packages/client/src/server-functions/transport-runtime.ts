@@ -18,9 +18,14 @@ import {
   isHttpErrorStatus,
   isServerFunctionExportName,
   isServerFunctionId,
+  normalizeHeaderEntries,
   ServerFunctionError,
   type UrlStringValidationError,
 } from "@evjs/shared";
+import {
+  type ApiRuntimeScope,
+  readApplicationTransport,
+} from "../http-api/framework-runtime.js";
 import {
   type FetchResponseObject,
   getFetchResponseContentType,
@@ -32,6 +37,7 @@ import {
   getClientRuntimeTransport,
   getGlobalRuntimeTransport,
   hasClientRuntimeTransport,
+  mergeClientHeaders,
   type RuntimeTransportOptions,
   resolveClientRuntimeTransport,
 } from "../shared/runtime-config.js";
@@ -134,15 +140,8 @@ function resolveEndpointUrl(
   return new URL(endpoint, base);
 }
 
-function mergeHeaders(...values: (HeadersInit | undefined)[]): Headers {
-  const headers = new Headers();
-  for (const value of values) {
-    if (!value) continue;
-    new Headers(value).forEach((headerValue, headerName) => {
-      headers.set(headerName, headerValue);
-    });
-  }
-  return headers;
+function mergeHeaders(...values: (HeadersInit | undefined)[]): HeadersInit {
+  return mergeClientHeaders(...values);
 }
 
 function createInvalidFetchResponseError(
@@ -285,7 +284,7 @@ async function resolveFetchInit(
       : defaults.headers;
 
   const headers = mergeHeaders(resolvedHeaders);
-  if ([...headers.keys()].length > 0) {
+  if (normalizeHeaderEntries(headers).length > 0) {
     init.headers = headers;
   }
   return init;
@@ -417,6 +416,32 @@ let _runtime: TransportRuntime | null = null;
 let _runtimeSource: "default" | "global" | "client-runtime" | "user" | null =
   null;
 let _frameworkTransportFingerprint: string | null = null;
+const _scopedRuntimes = new Map<
+  string,
+  { runtime: TransportRuntime; fingerprint: string }
+>();
+
+function formatScopeKey(scope: ApiRuntimeScope): string {
+  return JSON.stringify([scope.buildId, scope.applicationId]);
+}
+
+function resolveScopedTransport(
+  runtime: Pick<ClientRuntime, "runtime">,
+  scope: ApiRuntimeScope,
+): RuntimeTransportOptions | undefined {
+  const transport = getClientRuntimeTransport(runtime);
+  if (transport?.baseUrl !== undefined) return transport;
+  const scopedDefaults = readApplicationTransport(scope);
+  if (!scopedDefaults) return resolveClientRuntimeTransport(runtime);
+  if (!transport || !hasClientRuntimeTransport(transport)) {
+    return scopedDefaults;
+  }
+  return {
+    baseUrl: scopedDefaults.baseUrl,
+    credentials: transport.credentials ?? scopedDefaults.credentials,
+    headers: mergeClientHeaders(scopedDefaults.headers, transport.headers),
+  };
+}
 
 interface RuntimeTransportSnapshot {
   options: RuntimeTransportOptions;
@@ -427,7 +452,7 @@ function snapshotRuntimeTransport(
   transport: RuntimeTransportOptions | undefined,
 ): RuntimeTransportSnapshot {
   const headerEntries = transport?.headers
-    ? [...new Headers(transport.headers).entries()].sort(([left], [right]) =>
+    ? normalizeHeaderEntries(transport.headers).sort(([left], [right]) =>
         left.localeCompare(right),
       )
     : [];
@@ -466,7 +491,25 @@ function createTransportRuntime(options: TransportOptions): TransportRuntime {
   };
 }
 
-function getRuntime(): TransportRuntime {
+function getRuntime(scope?: ApiRuntimeScope): TransportRuntime {
+  if (_runtimeSource === "user" && _runtime) {
+    return _runtime;
+  }
+  if (scope) {
+    const key = formatScopeKey(scope);
+    const existing = _scopedRuntimes.get(key);
+    if (existing) return existing.runtime;
+    const scopedDefaults = readApplicationTransport(scope);
+    if (scopedDefaults) {
+      const snapshot = snapshotRuntimeTransport(scopedDefaults);
+      const runtime = createTransportRuntime(snapshot.options);
+      _scopedRuntimes.set(key, {
+        runtime,
+        fingerprint: snapshot.fingerprint,
+      });
+      return runtime;
+    }
+  }
   if (!_runtime) {
     const transport = getGlobalRuntimeTransport();
     _runtime = createTransportRuntime(
@@ -499,17 +542,41 @@ export function initTransport(options: TransportOptions = {}): void {
  *
  * Framework-managed runtimes call this before loading user modules. Embedded
  * runtime metadata wins over global defaults; absent both, the default
- * transport is captured. The first framework call owns that configuration for
- * the realm. Explicit initTransport() calls still win and are never rewritten.
+ * transport is captured. When `scope` is provided, each `[buildId, applicationId]`
+ * owns an isolated transport entry in the realm so micro-frontends do not collide.
+ * Explicit initTransport() calls still win and are never rewritten.
  */
 export function initTransportFromRuntime(
   runtime: Pick<ClientRuntime, "runtime">,
+  scope?: ApiRuntimeScope,
 ): void {
-  const transport = resolveClientRuntimeTransport({
-    runtime: { transport: readClientRuntimeTransport(runtime) },
-  });
-  const snapshot = snapshotRuntimeTransport(transport);
+  const validatedTransport = readClientRuntimeTransport(runtime);
+  const resolved = scope
+    ? resolveScopedTransport(
+        { runtime: { transport: validatedTransport } },
+        scope,
+      )
+    : resolveClientRuntimeTransport({
+        runtime: { transport: validatedTransport },
+      });
+  const snapshot = snapshotRuntimeTransport(resolved);
   if (_runtimeSource === "user") return;
+
+  if (scope) {
+    const key = formatScopeKey(scope);
+    const existing = _scopedRuntimes.get(key);
+    if (existing) {
+      if (existing.fingerprint === snapshot.fingerprint) return;
+      throw new Error(
+        `[evjs] initTransportFromRuntime() received transport configuration that conflicts with an existing framework runtime for scope ${key}.`,
+      );
+    }
+    _scopedRuntimes.set(key, {
+      runtime: createTransportRuntime(snapshot.options),
+      fingerprint: snapshot.fingerprint,
+    });
+    return;
+  }
 
   if (_runtimeSource === "client-runtime") {
     if (_frameworkTransportFingerprint === snapshot.fingerprint) return;
@@ -535,9 +602,10 @@ export async function callServer(
   fnId: string,
   args: unknown[],
   context?: RequestContext,
+  scope?: ApiRuntimeScope,
 ): Promise<unknown> {
   assertServerFunctionCall(fnId, args);
-  return getRuntime().adapter.send(fnId, args, context);
+  return getRuntime(scope).adapter.send(fnId, args, context);
 }
 
 /** Minimal callable shape for server function stubs. */
@@ -621,6 +689,7 @@ export function createServerReference(
   fnId: string,
   exportName?: string,
   arity?: number,
+  scope?: ApiRuntimeScope,
 ): ServerFunction {
   assertServerReferenceMetadata(fnId, exportName);
   const fnArity = normalizeServerReferenceArity(arity);
@@ -628,10 +697,10 @@ export function createServerReference(
   const queryOptions = (...args: unknown[]) => ({
     queryKey: queryKey(...args),
     queryFn: (ctx?: { signal?: AbortSignal }) =>
-      callServer(fnId, args, { signal: ctx?.signal }),
+      callServer(fnId, args, { signal: ctx?.signal }, scope),
   });
   const fn = defineServerFunctionMetadata(
-    (...args: unknown[]) => callServer(fnId, args),
+    (...args: unknown[]) => callServer(fnId, args, undefined, scope),
     {
       fnId,
       fnName: exportName ?? fnId,
@@ -925,6 +994,7 @@ export function __resetForTesting(): void {
   _runtime = null;
   _runtimeSource = null;
   _frameworkTransportFingerprint = null;
+  _scopedRuntimes.clear();
   delete globalThis.__EVJS_TRANSPORT__;
   fnNameRegistry.clear();
 }

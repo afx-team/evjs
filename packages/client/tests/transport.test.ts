@@ -832,6 +832,69 @@ describe("default fetch adapter", () => {
     expect(headers.get("x-source")).toBe("user");
   });
 
+  it("isolates multiple micro-frontend server function transports by ApiRuntimeScope", async () => {
+    const mockFetch = vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json({ result: "ok" }),
+    );
+    vi.stubGlobal("fetch", mockFetch);
+    vi.stubGlobal("__EVJS_FUNCTION_ENDPOINT__", "fn");
+    const scopeA = { buildId: "mfe-a", applicationId: "app" };
+    const scopeB = { buildId: "mfe-b", applicationId: "app" };
+
+    initTransportFromRuntime(
+      {
+        runtime: {
+          transport: {
+            baseUrl: "https://mfe-a.example.com/api",
+            headers: { "x-app": "a" },
+          },
+        },
+      },
+      scopeA,
+    );
+    initTransportFromRuntime(
+      {
+        runtime: {
+          transport: {
+            baseUrl: "https://mfe-b.example.com/api",
+            headers: { "x-app": "b" },
+          },
+        },
+      },
+      scopeB,
+    );
+
+    const fnA = createServerReference("fnA", "fnA", 0, scopeA);
+    const fnB = createServerReference("fnB", "fnB", 0, scopeB);
+    await fnA();
+    await fnB();
+
+    expect(mockFetch.mock.calls[0]?.[0]).toEqual(
+      new URL("https://mfe-a.example.com/api/fn"),
+    );
+    expect(
+      new Headers(mockFetch.mock.calls[0]?.[1]?.headers).get("x-app"),
+    ).toBe("a");
+    expect(mockFetch.mock.calls[1]?.[0]).toEqual(
+      new URL("https://mfe-b.example.com/api/fn"),
+    );
+    expect(
+      new Headers(mockFetch.mock.calls[1]?.[1]?.headers).get("x-app"),
+    ).toBe("b");
+
+    // Same scope with conflicting config still throws cleanly.
+    expect(() =>
+      initTransportFromRuntime(
+        {
+          runtime: {
+            transport: { baseUrl: "https://conflict.example.com/api" },
+          },
+        },
+        scopeA,
+      ),
+    ).toThrow("conflicts with an existing framework runtime for scope");
+  });
+
   it("resolves undefined when the server function success payload omits result", async () => {
     const mockFetch = createSuccessfulFetchMock({});
     vi.stubGlobal("fetch", mockFetch);

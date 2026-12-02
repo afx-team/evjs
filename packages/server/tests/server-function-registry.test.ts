@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { ServerError } from "@evjs/shared";
+import { describe, expect, it, vi } from "vitest";
 import * as serverRuntime from "../src/index.js";
 import {
   createServerFunctionRegistry,
@@ -104,5 +105,30 @@ describe("createServerFunctionRegistry", () => {
       fnId: "missing",
       status: 404,
     });
+  });
+
+  it("reports unexpected errors through onError without invoking it for structured ServerError", async () => {
+    const onError = vi.fn();
+    const serverFunctions = createServerFunctionRegistry({ onError });
+    const boom = new Error("db timeout");
+    serverFunctions.register("explode", () => {
+      throw boom;
+    });
+    serverFunctions.register("denied", () => {
+      throw new ServerError("Forbidden", { status: 403 });
+    });
+
+    const failed = await serverFunctions.dispatch("explode", []);
+    expect(failed).toMatchObject({ fnId: "explode", status: 500 });
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith(boom, { fnId: "explode" });
+
+    const structured = await serverFunctions.dispatch("denied", []);
+    expect(structured).toMatchObject({
+      fnId: "denied",
+      status: 403,
+      error: "Forbidden",
+    });
+    expect(onError).toHaveBeenCalledTimes(1);
   });
 });
