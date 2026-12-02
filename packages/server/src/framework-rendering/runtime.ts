@@ -22,15 +22,6 @@ import {
   reportFrameworkError,
 } from "./errors.js";
 import {
-  createPprStreamErrorPatch,
-  createPprStreamPatch,
-  escapeHtmlCommentText,
-  extractPprRegionFragment,
-  findPprRegionPlaceholderRange,
-  replacePprRegionPlaceholder,
-  splitHtmlForPprStream,
-} from "./ppr-html.js";
-import {
   createDefaultPprRegionCache,
   DEFAULT_PPR_REGION_CACHE_MAX_ENTRIES,
 } from "./ppr-region-cache.js";
@@ -487,20 +478,13 @@ async function renderPprMergedPageResponse(
   let changed = false;
   let regionsAllowSharedCache = true;
 
-  const regionIds = Object.keys(page.ppr.regions);
-  const regionResponses = await Promise.all(
-    regionIds.map(async (regionId) => ({
-      regionId,
-      response: await renderPprRegionResponse(
-        options,
-        request,
-        { pageId, regionId, pageUrl: request.url },
-        coordinator,
-      ),
-    })),
-  );
-
-  for (const { regionId, response: regionResponse } of regionResponses) {
+  for (const regionId of Object.keys(page.ppr.regions)) {
+    const regionResponse = await renderPprRegionResponse(
+      options,
+      request,
+      { pageId, regionId, pageUrl: request.url },
+      coordinator,
+    );
     if (
       regionResponse &&
       !responseAllowsSharedPprCache(regionResponse.headers)
@@ -566,59 +550,32 @@ async function renderPprStreamingPageResponse(
   headers.set("x-evjs-ppr", "stream");
 
   const encoder = new TextEncoder();
-  const regionIds = Object.keys(page.ppr?.regions ?? {});
-  const canStreamOutOfOrder =
-    regionIds.length <= 1 ||
-    regionIds.every(
-      (regionId) => findPprRegionPlaceholderRange(html, regionId) !== undefined,
-    );
-
-  const renderRegionChunk = async (
-    regionId: string,
-  ): Promise<string | undefined> => {
-    try {
-      const regionResponse = await renderPprRegionResponse(
-        options,
-        request,
-        { pageId, regionId, pageUrl: request.url },
-        coordinator,
-      );
-      if (!isPatchablePprRegionResponse(regionResponse)) return undefined;
-
-      const fragment = await regionResponse.text();
-      return createPprStreamPatch(regionId, fragment);
-    } catch (error) {
-      const comment = `<!-- ${escapeHtmlCommentText(
-        reportFrameworkError(`PPR region "${regionId}" failed`, error),
-      )} -->`;
-      return `${comment}${createPprStreamErrorPatch(regionId)}`;
-    }
-  };
-
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       controller.enqueue(encoder.encode(head));
 
-      if (canStreamOutOfOrder) {
-        await Promise.all(
-          regionIds.map(async (regionId) => {
-            const chunk = await renderRegionChunk(regionId);
-            if (chunk) {
-              controller.enqueue(encoder.encode(chunk));
-            }
-          }),
-        );
-      } else {
-        // Start all region renders concurrently, then emit in declared order
-        // so positional Suspense fallbacks match their intended region.
-        const chunkPromises = regionIds.map((regionId) =>
-          renderRegionChunk(regionId),
-        );
-        for (const chunkPromise of chunkPromises) {
-          const chunk = await chunkPromise;
-          if (chunk) {
-            controller.enqueue(encoder.encode(chunk));
-          }
+      for (const regionId of Object.keys(page.ppr?.regions ?? {})) {
+        try {
+          const regionResponse = await renderPprRegionResponse(
+            options,
+            request,
+            { pageId, regionId, pageUrl: request.url },
+            coordinator,
+          );
+          if (!isPatchablePprRegionResponse(regionResponse)) continue;
+
+          const fragment = await regionResponse.text();
+          controller.enqueue(
+            encoder.encode(createPprStreamPatch(regionId, fragment)),
+          );
+        } catch (error) {
+          controller.enqueue(
+            encoder.encode(
+              `<!-- ${escapeHtmlCommentText(
+                reportFrameworkError(`PPR region "${regionId}" failed`, error),
+              )} -->`,
+            ),
+          );
         }
       }
 
@@ -1418,16 +1375,12 @@ function createPprRegionCacheKey(
   match: PprRegionMatch,
 ): string {
   const url = new URL(match.pageUrl ?? request.url, request.url);
-  const sortedParams = new URLSearchParams(url.search);
-  sortedParams.sort();
-  const serializedParams = sortedParams.toString();
-  const canonicalSearch = serializedParams ? `?${serializedParams}` : "";
   return JSON.stringify([
     match.pageId,
     match.regionId,
     url.origin,
     normalizeRoutePathname(url.pathname),
-    canonicalSearch,
+    url.search,
   ]);
 }
 
@@ -1695,20 +1648,8 @@ function responseAllowsSharedPprCache(headers: Headers): boolean {
     !hasCacheControlDirective(headers, "no-cache") &&
     !hasZeroCacheFreshness(headers) &&
     !hasHeaderToken(headers, "Pragma", "no-cache") &&
-    !hasRestrictiveVaryHeader(headers)
+    !headers.has("Vary")
   );
-}
-
-function hasRestrictiveVaryHeader(headers: Headers): boolean {
-  const vary = headers.get("Vary");
-  if (!vary) return false;
-
-  const tokens = vary
-    .split(",")
-    .map((token) => token.trim().toLowerCase())
-    .filter((token) => token.length > 0);
-  if (tokens.length === 0) return false;
-  return tokens.some((token) => token !== "accept-encoding");
 }
 
 function hasCacheControlDirective(
@@ -1846,6 +1787,224 @@ function removeStaleBodyHeaders(headers: Headers): void {
   ]) {
     headers.delete(name);
   }
+}
+
+function extractPprRegionFragment(html: string): string {
+  if (!/<!doctype|<html[\s>]/i.test(html)) return html;
+
+  const mountMatch = html.match(
+    /<div\s+[^>]*(?:id=["']app["']|data-evjs-mount=["'][^"']+["'])[^>]*>/i,
+  );
+  if (mountMatch?.[0] && mountMatch.index !== undefined) {
+    const fragment = extractBalancedDivContent(
+      html,
+      mountMatch.index,
+      mountMatch[0].length,
+    );
+    if (fragment) return fragment;
+  }
+
+  const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+  if (bodyMatch?.[1]) {
+    return bodyMatch[1].replace(/<script\b[\s\S]*?<\/script>/gi, "").trim();
+  }
+
+  return html;
+}
+
+function replacePprRegionPlaceholder(
+  html: string,
+  regionId: string,
+  fragment: string,
+): string {
+  const range = findPprRegionPlaceholderRange(html, regionId);
+  if (!range) return replaceFirstSuspenseFallback(html, fragment);
+  return `${html.slice(0, range.start)}${fragment}${html.slice(range.end)}`;
+}
+
+function splitHtmlForPprStream(html: string): { head: string; tail: string } {
+  const closeBody = html.match(/<\/body\s*>/i);
+  if (!closeBody || closeBody.index === undefined) {
+    return { head: html, tail: "" };
+  }
+
+  return {
+    head: html.slice(0, closeBody.index),
+    tail: html.slice(closeBody.index),
+  };
+}
+
+function createPprStreamPatch(regionId: string, fragment: string): string {
+  return [
+    `<script data-evjs-ppr-stream-region="${escapeHtmlAttribute(regionId)}">`,
+    "(function(){",
+    `var regionId=${jsonForInlineScript(regionId)};`,
+    `var html=${jsonForInlineScript(fragment)};`,
+    "var currentScript=document.currentScript;",
+    "var template=document.createElement('template');",
+    "template.innerHTML=html;",
+    "var root=document.body||document.documentElement;",
+    "var explicit=document.querySelectorAll('[data-evjs-ppr-region]');",
+    "for(var i=0;i<explicit.length;i++){",
+    "var target=explicit[i];",
+    "if(target.getAttribute('data-evjs-ppr-region')===regionId){",
+    "target.replaceWith(template.content.cloneNode(true));",
+    "if(currentScript)currentScript.remove();return;",
+    "}",
+    "}",
+    "var walker=document.createTreeWalker(root,128);",
+    "var start=null,node;",
+    "while((node=walker.nextNode())){",
+    "var value=node.nodeValue||'';",
+    "if(!start&&(value==='$!'||value==='$?')){start=node;continue;}",
+    "if(start&&value==='/$'){",
+    "var range=document.createRange();",
+    "range.setStartBefore(start);range.setEndAfter(node);",
+    "range.deleteContents();",
+    "range.insertNode(template.content.cloneNode(true));",
+    "if(currentScript)currentScript.remove();return;",
+    "}",
+    "}",
+    "})();",
+    "</script>",
+  ].join("");
+}
+
+function jsonForInlineScript(value: string): string {
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
+function escapeHtmlAttribute(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function escapeHtmlCommentText(value: string): string {
+  return value.replace(/--/g, "- -").replace(/>/g, "&gt;");
+}
+
+function findPprRegionPlaceholderRange(
+  html: string,
+  regionId: string,
+): { start: number; end: number } | undefined {
+  const openPattern = new RegExp(
+    `<([A-Za-z][\\w:-]*)\\b[^>]*\\sdata-evjs-ppr-region=(["'])${escapeRegExp(regionId)}\\2[^>]*>`,
+    "i",
+  );
+  const match = openPattern.exec(html);
+  if (!match?.[0] || match.index === undefined) return undefined;
+
+  const tagName = match[1];
+  const start = match.index;
+  const openTag = match[0];
+  if (openTag.endsWith("/>")) {
+    return {
+      start,
+      end: start + openTag.length,
+    };
+  }
+
+  const end = findBalancedElementEnd(html, tagName, start, openTag.length);
+  return end === undefined ? undefined : { start, end };
+}
+
+function replaceFirstSuspenseFallback(html: string, fragment: string): string {
+  const range = findFirstSuspenseFallbackRange(html);
+  if (!range) return html;
+  return `${html.slice(0, range.start)}${fragment}${html.slice(range.end)}`;
+}
+
+function findFirstSuspenseFallbackRange(
+  html: string,
+): { start: number; end: number } | undefined {
+  const startPattern = /<!--\$(?:[!?])?-->/g;
+  let startMatch = startPattern.exec(html);
+
+  while (startMatch) {
+    const end = html.indexOf("<!--/$-->", startPattern.lastIndex);
+    if (end === -1) return undefined;
+    const marker = startMatch[0];
+    if (marker !== "<!--$-->") {
+      return {
+        start: startMatch.index,
+        end: end + "<!--/$-->".length,
+      };
+    }
+    startMatch = startPattern.exec(html);
+  }
+
+  return undefined;
+}
+
+function findBalancedElementEnd(
+  html: string,
+  tagName: string,
+  openIndex: number,
+  openLength: number,
+): number | undefined {
+  const tagPattern = new RegExp(`</?${escapeRegExp(tagName)}\\b[^>]*>`, "gi");
+  tagPattern.lastIndex = openIndex + openLength;
+  let depth = 1;
+
+  for (
+    let match = tagPattern.exec(html);
+    match;
+    match = tagPattern.exec(html)
+  ) {
+    const tag = match[0];
+    if (tag.startsWith("</")) {
+      depth -= 1;
+      if (depth === 0) return match.index + tag.length;
+      continue;
+    }
+
+    if (!tag.endsWith("/>")) {
+      depth += 1;
+    }
+  }
+
+  return undefined;
+}
+
+function extractBalancedDivContent(
+  html: string,
+  openIndex: number,
+  openLength: number,
+): string | undefined {
+  const tagPattern = /<\/?div\b[^>]*>/gi;
+  tagPattern.lastIndex = openIndex + openLength;
+  let depth = 1;
+
+  for (
+    let match = tagPattern.exec(html);
+    match;
+    match = tagPattern.exec(html)
+  ) {
+    const tag = match[0];
+    if (tag.startsWith("</")) {
+      depth -= 1;
+      if (depth === 0) {
+        return html.slice(openIndex + openLength, match.index).trim();
+      }
+      continue;
+    }
+
+    if (!tag.endsWith("/>")) {
+      depth += 1;
+    }
+  }
+
+  return undefined;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function joinPath(base: string, segment: string): string {
