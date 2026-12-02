@@ -1,0 +1,18 @@
+packages/server/src/framework-rendering/ppr-html.ts
+  h_65360c0a690f1b 1-263
+packages/server/src/framework-rendering/runtime.ts
+  h_65360c0a690f1b 24-32,490-503,569-597,602-621,1421-1424,1430,1698,1702-1713
+packages/server/tests/app.test.ts
+  h_65360c0a690f1b 4926-5063
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "67d4c1ecd539aa3a894a051767c2dc3a183d66f4",
+  "prompts": {},
+  "humans": {
+    "h_65360c0a690f1b": {
+      "author": "xusd320 <xusd320@gmail.com>"
+    }
+  }
+}
