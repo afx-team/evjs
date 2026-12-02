@@ -1670,6 +1670,42 @@ describe("prepareFrameworkBuild", () => {
     ).rejects.toMatchObject({ code: "ENOENT" });
   });
 
+  it("replaces a stale nested directory with a file at the same path during incremental IR republish", async () => {
+    const cwd = await createProject();
+    await publishFrameworkIR(cwd, {
+      files: [
+        {
+          file: "entries/foo.ts/nested/old.ts",
+          source: "export const stale = true;\n",
+        },
+      ],
+      manifest: '{"version":1,"step":"dir"}\n',
+    });
+
+    await publishFrameworkIR(cwd, {
+      files: [
+        {
+          file: "entries/foo.ts",
+          source: "export const replaced = true;\n",
+        },
+      ],
+      manifest: '{"version":1,"step":"file"}\n',
+    });
+
+    expect(
+      await fsPromises.readFile(
+        path.join(cwd, ".ev", "entries/foo.ts"),
+        "utf-8",
+      ),
+    ).toBe("export const replaced = true;\n");
+    expect(
+      await fsPromises.readFile(
+        path.join(cwd, ".ev", "manifest.json"),
+        "utf-8",
+      ),
+    ).toBe('{"version":1,"step":"file"}\n');
+  });
+
   it("projects Page wrappers into SPA routes in deterministic nesting order", async () => {
     const cwd = await createProject();
     await writeFile(

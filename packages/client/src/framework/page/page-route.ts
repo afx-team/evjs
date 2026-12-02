@@ -914,8 +914,67 @@ function createGeneratedRouteBehavior(
       definition.path,
       definition.module,
     );
+    let syncedRouteOptions = false;
+    let ranNativeValidateSearch = typeof mod.validateSearch === "function";
+    const initialValidatedSearchByRaw = new WeakMap<object, unknown>();
+
+    const syncLazyRouteOptions = (loaded: PageModule): void => {
+      if (syncedRouteOptions) return;
+      syncedRouteOptions = true;
+      const route = getRoute();
+      const patch: Record<string, unknown> = {};
+      if (typeof loaded.validateSearch === "function") {
+        const validateSearch = loaded.validateSearch;
+        patch.validateSearch = (search: Record<string, unknown>) => {
+          ranNativeValidateSearch = true;
+          return validateSearch(search);
+        };
+      }
+      if (
+        loaded.pendingComponent &&
+        loaded.pendingComponent !== route.options.pendingComponent
+      ) {
+        patch.pendingComponent = loaded.pendingComponent;
+      }
+      if (
+        loaded.errorComponent &&
+        loaded.errorComponent !== route.options.errorComponent
+      ) {
+        patch.errorComponent = loaded.errorComponent;
+      }
+      if (
+        loaded.notFoundComponent &&
+        loaded.notFoundComponent !== route.options.notFoundComponent
+      ) {
+        patch.notFoundComponent = loaded.notFoundComponent;
+      }
+      if (Object.keys(patch).length > 0) {
+        route.update(patch);
+      }
+    };
+
+    const resolveInitialLazySearch = (
+      loaded: PageModule,
+      rawSearch: unknown,
+    ): unknown => {
+      if (
+        ranNativeValidateSearch ||
+        typeof loaded.validateSearch !== "function" ||
+        !isRecord(rawSearch)
+      ) {
+        return rawSearch;
+      }
+      if (initialValidatedSearchByRaw.has(rawSearch)) {
+        return initialValidatedSearchByRaw.get(rawSearch);
+      }
+      const validated = loaded.validateSearch(rawSearch);
+      initialValidatedSearchByRaw.set(rawSearch, validated);
+      return validated;
+    };
+
     const LazyPageInner = lazy(async () => {
       const loaded = await lazyLoader.load();
+      syncLazyRouteOptions(loaded);
       return {
         default: function LoadedLazyPage(props: {
           pageProps: {
@@ -924,11 +983,22 @@ function createGeneratedRouteBehavior(
             loaderData: unknown;
           };
         }) {
+          const search = resolveInitialLazySearch(
+            loaded,
+            props.pageProps.search,
+          );
+          const pageProps =
+            search === props.pageProps.search
+              ? props.pageProps
+              : {
+                  ...props.pageProps,
+                  search: search as Record<string, unknown>,
+                };
           return renderPageModuleContent(
             loaded,
             definition,
             hasChildren,
-            props.pageProps,
+            pageProps,
           );
         },
       };
@@ -938,20 +1008,33 @@ function createGeneratedRouteBehavior(
       ...pickRouteOptions(mod),
       async beforeLoad(ctx: unknown) {
         const loaded = await lazyLoader.load();
-        return loaded.beforeLoad?.(ctx);
+        syncLazyRouteOptions(loaded);
+        let nextCtx = ctx;
+        if (isRecord(ctx) && "search" in ctx) {
+          const validatedSearch = resolveInitialLazySearch(loaded, ctx.search);
+          if (validatedSearch !== ctx.search) {
+            nextCtx = { ...ctx, search: validatedSearch };
+          }
+        }
+        return loaded.beforeLoad?.(nextCtx);
       },
       async loader(ctx: unknown) {
         const loaded = await lazyLoader.load();
+        syncLazyRouteOptions(loaded);
         return loaded.loader?.(ctx);
       },
       component: function EvLazyPageRoute() {
         const route = getRoute();
+        const loaded = lazyLoader.getLoaded();
+        const rawSearch = route.useSearch();
+        const search = loaded
+          ? resolveInitialLazySearch(loaded, rawSearch)
+          : rawSearch;
         const pageProps = {
           params: route.useParams(),
-          search: route.useSearch(),
+          search: search as Record<string, unknown>,
           loaderData: route.useLoaderData(),
         };
-        const loaded = lazyLoader.getLoaded();
         if (loaded) {
           return renderPageModuleContent(
             loaded,

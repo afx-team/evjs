@@ -19,6 +19,8 @@ export interface GraphAnalysisResult {
   graph: CoreGraph;
   diagnostics: Diagnostic[];
   fileDependencies: string[];
+  /** Page ids whose component module requires eager SPA route registration. */
+  eagerPageIds?: string[];
 }
 
 export interface CreateCoreGraphOptions {

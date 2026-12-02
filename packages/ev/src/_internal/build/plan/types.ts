@@ -41,4 +41,6 @@ export interface CreateBuildPlanOptions {
   buildId?: string;
   distDir?: string;
   publicPath?: RuntimePlan["publicPath"];
+  /** Page ids whose SPA route module must stay eagerly imported even when `routing.lazyRoutes` is enabled. */
+  eagerPageIds?: ReadonlySet<string> | readonly string[];
 }

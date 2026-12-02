@@ -1,4 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
+import { notFound } from "@tanstack/react-router";
 import { createElement, isValidElement, memo, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -1715,6 +1716,130 @@ describe("createPagesApp", () => {
     }
   });
 
+  it("preserves validateSearch, pendingComponent, errorComponent, and notFoundComponent exported by lazyModule", async () => {
+    const seenBeforeLoadSearches: unknown[] = [];
+    let validateCalls = 0;
+
+    function SearchPending() {
+      return createElement("div", undefined, "lazy-pending");
+    }
+    function SearchPage() {
+      const search = usePageSearch<{ q: string; page: number }>();
+      return createElement(
+        "div",
+        undefined,
+        `q=${search.q};page=${search.page}`,
+      );
+    }
+
+    const { app } = createPagesApp({
+      history: { type: "memory", initialEntries: ["/search?q=evjs&page=3"] },
+      routes: [
+        {
+          id: "search",
+          path: "/search",
+          lazyModule: async () => ({
+            default: SearchPage,
+            pendingComponent: SearchPending,
+            validateSearch(raw: unknown) {
+              validateCalls += 1;
+              const record = (raw ?? {}) as Record<string, unknown>;
+              return {
+                q: String(record.q ?? "").toUpperCase(),
+                page: Number(record.page ?? 1),
+              };
+            },
+            beforeLoad(ctx: unknown) {
+              seenBeforeLoadSearches.push((ctx as { search?: unknown }).search);
+            },
+          }),
+        },
+        {
+          id: "broken",
+          path: "/broken",
+          module: {
+            errorComponent: () => createElement("div", undefined, "static-err"),
+          },
+          lazyModule: async () => ({
+            default: () => createElement("div", undefined, "never"),
+            loader() {
+              throw new Error("boom");
+            },
+            errorComponent: ({ error }: { error: unknown }) =>
+              createElement(
+                "div",
+                undefined,
+                `lazy-err:${error instanceof Error ? error.message : String(error)}`,
+              ),
+          }),
+        },
+        {
+          id: "missing",
+          path: "/missing",
+          lazyModule: async () => ({
+            default: () => createElement("div", undefined, "never"),
+            loader() {
+              throw notFound();
+            },
+            notFoundComponent: () =>
+              createElement("div", undefined, "lazy-not-found"),
+          }),
+        },
+      ],
+    });
+
+    const router = app.router as {
+      load(): Promise<void>;
+      navigate(opts: {
+        to: string;
+        search?: Record<string, unknown>;
+      }): Promise<void>;
+      routeTree: InspectableGeneratedRoute;
+    };
+
+    // Initial visit to lazy /search runs validateSearch once and passes normalized search to beforeLoad + page.
+    await router.load();
+    expect(validateCalls).toBe(1);
+    expect(seenBeforeLoadSearches).toEqual([{ q: "EVJS", page: 3 }]);
+
+    const searchRoute = flattenGeneratedRoutes(router.routeTree).find(
+      (candidate) => candidate.fullPath === "/search",
+    );
+    expect(searchRoute?.options.pendingComponent).toBe(SearchPending);
+    expect(searchRoute?.options.validateSearch).toBeTypeOf("function");
+
+    const handle = app.createComponent();
+    try {
+      expect(renderToStaticMarkup(createElement(handle.Component))).toContain(
+        "q=EVJS;page=3",
+      );
+
+      // Subsequent search navigation uses native route.options.validateSearch without double-running.
+      await router.navigate({
+        to: "/search",
+        search: { q: "next", page: "4" },
+      });
+      expect(seenBeforeLoadSearches.at(-1)).toEqual({ q: "NEXT", page: 4 });
+      expect(renderToStaticMarkup(createElement(handle.Component))).toContain(
+        "q=NEXT;page=4",
+      );
+
+      // Lazy route errorComponent overrides static errorComponent and renders loader failures.
+      await router.navigate({ to: "/broken" });
+      expect(renderToStaticMarkup(createElement(handle.Component))).toContain(
+        "lazy-err:boom",
+      );
+
+      // Lazy route notFoundComponent renders loader notFound() results.
+      await router.navigate({ to: "/missing" });
+      expect(renderToStaticMarkup(createElement(handle.Component))).toContain(
+        "lazy-not-found",
+      );
+    } finally {
+      handle.dispose();
+    }
+  });
+
   it("rejects invalid lazyModule definitions on non-page routes or non-functions", () => {
     expect(() =>
       createPagesApp({
@@ -1759,6 +1884,8 @@ interface InspectableGeneratedRoute {
   options: {
     component?: () => unknown;
     beforeLoad?: () => unknown;
+    pendingComponent?: unknown;
+    validateSearch?: unknown;
     staticData?: Record<string, unknown>;
   };
   useParams(): unknown;

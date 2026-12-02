@@ -86,7 +86,12 @@ export async function analyzeAndMaterializeFrameworkIR<TBundlerCfg>(
       graph: analysis.graph,
       plugins: options.config.plugins,
       pluginContext: options.pluginContext,
-      plan: createBuildPlan(options.config, analysis.graph, planOptions),
+      plan: createBuildPlan(options.config, analysis.graph, {
+        ...planOptions,
+        ...(analysis.eagerPageIds
+          ? { eagerPageIds: analysis.eagerPageIds }
+          : {}),
+      }),
     });
   }
 

@@ -53,6 +53,7 @@ export function createPagesAppEntryMainSource(
     route: PagesAppEntryMetadata["routes"][number],
   ): boolean =>
     metadata.lazyRoutes === true &&
+    route.lazy !== false &&
     Boolean(route.module) &&
     (route.kind === undefined || route.kind === "page") &&
     route.target?.kind !== "group" &&

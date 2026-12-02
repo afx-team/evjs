@@ -1,6 +1,43 @@
-import { describe, expect, it } from "vitest";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { prepareFrameworkBuild } from "../src/_internal/build/commands.js";
 import { createPagesAppEntryMainSource } from "../src/_internal/build/generated-ir/sources/client-entry-source.js";
 import { resolveConfig } from "../src/config/resolution.js";
+
+const tempDirs: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(
+    tempDirs
+      .splice(0)
+      .map((dir) => fs.rm(dir, { recursive: true, force: true })),
+  );
+});
+
+async function createTempSpaProject(
+  files: Record<string, string>,
+): Promise<string> {
+  const cwd = await fs.mkdtemp(path.join(os.tmpdir(), "evjs-lazy-routes-"));
+  tempDirs.push(cwd);
+  await fs.writeFile(
+    path.join(cwd, "package.json"),
+    JSON.stringify({ name: "lazy-routes-test", type: "module" }),
+    "utf-8",
+  );
+  await fs.writeFile(
+    path.join(cwd, "index.html"),
+    '<!doctype html><html><body><div id="app"></div></body></html>',
+    "utf-8",
+  );
+  for (const [relativePath, content] of Object.entries(files)) {
+    const filePath = path.join(cwd, relativePath);
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    await fs.writeFile(filePath, content, "utf-8");
+  }
+  return cwd;
+}
 
 describe("SPA routing.lazyRoutes", () => {
   it("resolves routing.lazyRoutes for SPA and rejects MPA or non-boolean values", () => {
@@ -109,5 +146,118 @@ describe("SPA routing.lazyRoutes", () => {
       'import * as routeModule0 from "./src/pages/page.tsx";',
     );
     expect(source).not.toContain("lazyModule:");
+  });
+
+  it("keeps routes with lazy: false eagerly imported even when lazyRoutes is enabled", () => {
+    const source = createPagesAppEntryMainSource(
+      {
+        type: "pages-app",
+        mount: "#app",
+        lazyRoutes: true,
+        routes: [
+          {
+            id: "home",
+            path: "/",
+            kind: "page",
+            module: "./src/pages/page.tsx",
+          },
+          {
+            id: "search",
+            path: "/search",
+            kind: "page",
+            module: "./src/pages/search/page.tsx",
+            lazy: false,
+          },
+        ],
+      },
+      (file) => file,
+    ).join("\n");
+
+    expect(source).toContain(
+      'lazyModule: () => import("./src/pages/page.tsx")',
+    );
+    expect(source).toContain(
+      'import * as routeModule1 from "./src/pages/search/page.tsx";',
+    );
+    expect(source).not.toContain(
+      'lazyModule: () => import("./src/pages/search/page.tsx")',
+    );
+  });
+
+  it("keeps SPA pages exporting validateSearch, pendingComponent, or wildcard re-exports eager while code-splitting other pages", async () => {
+    const cwd = await createTempSpaProject({
+      "src/pages/page.tsx":
+        "export default function HomePage() { return null; }",
+      "src/pages/error-only/page.tsx": `
+        export function errorComponent() { return null; }
+        export function notFoundComponent() { return null; }
+        export default function ErrorOnlyPage() { return null; }
+      `,
+      "src/pages/search/page.tsx": `
+        export function validateSearch(search: Record<string, unknown>) {
+          return { q: String(search.q ?? "") };
+        }
+        export default function SearchPage() { return null; }
+      `,
+      "src/pages/loading/page.tsx": `
+        export function pendingComponent() { return null; }
+        export default function LoadingPage() { return null; }
+      `,
+      "src/pages/reexport/impl.tsx": `
+        export function validateSearch(search: Record<string, unknown>) {
+          return search;
+        }
+        export default function ReexportedPage() { return null; }
+      `,
+      "src/pages/reexport/page.tsx": `
+        export * from "./impl";
+        export { default } from "./impl";
+      `,
+    });
+
+    const prepared = await prepareFrameworkBuild(
+      {
+        output: { client: "dist/client", server: "dist/server" },
+        routing: { mode: "spa", lazyRoutes: true },
+      },
+      { cwd },
+    );
+
+    try {
+      const entrySource = await fs.readFile(
+        path.join(cwd, ".ev/entries/main.ts"),
+        "utf-8",
+      );
+
+      // Pages without pre-beforeLoad exports remain dynamically split.
+      expect(entrySource).toContain(
+        'lazyModule: () => import("../../src/pages/page")',
+      );
+      expect(entrySource).toContain(
+        'lazyModule: () => import("../../src/pages/error-only/page")',
+      );
+
+      // Pages with validateSearch, pendingComponent, or export * stay eager.
+      expect(entrySource).toMatch(
+        /import \* as routeModule\d+ from "\.\.\/\.\.\/src\/pages\/search\/page";/,
+      );
+      expect(entrySource).toMatch(
+        /import \* as routeModule\d+ from "\.\.\/\.\.\/src\/pages\/loading\/page";/,
+      );
+      expect(entrySource).toMatch(
+        /import \* as routeModule\d+ from "\.\.\/\.\.\/src\/pages\/reexport\/page";/,
+      );
+      expect(entrySource).not.toContain(
+        'lazyModule: () => import("../../src/pages/search/page")',
+      );
+      expect(entrySource).not.toContain(
+        'lazyModule: () => import("../../src/pages/loading/page")',
+      );
+      expect(entrySource).not.toContain(
+        'lazyModule: () => import("../../src/pages/reexport/page")',
+      );
+    } finally {
+      await prepared.dispose();
+    }
   });
 });

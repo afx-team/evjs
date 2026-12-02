@@ -269,6 +269,8 @@ export interface PagesAppRouteNode {
   layout?: false;
   errorModule?: string;
   notFoundModule?: string;
+  /** Disable dynamic `import()` code splitting for this route when exports needed before `beforeLoad` (e.g. `validateSearch` or `pendingComponent`) must be registered eagerly. */
+  lazy?: boolean;
   /** Page-owned metadata projected into the generated SPA route runtime. */
   metadata?: PageMetadata;
 }

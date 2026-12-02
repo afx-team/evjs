@@ -1306,7 +1306,12 @@ export async function publishFrameworkIR(
   }
 
   const staleEmptyDirs = [...existingDirs]
-    .filter((dir) => !desiredDirs.has(dir) && !pathsToRemove.has(dir))
+    .filter(
+      (dir) =>
+        !desiredDirs.has(dir) &&
+        !pathsToRemove.has(dir) &&
+        !isDescendantOfAny(dir, pathsToRemove),
+    )
     .sort((left, right) => right.length - left.length);
 
   let manifestUnchanged = false;
@@ -1343,15 +1348,15 @@ export async function publishFrameworkIR(
     await fs.rm(targetPath, { recursive: true, force: true });
   }
 
+  for (const dir of staleEmptyDirs) {
+    const dirPath = path.resolve(rootDir, ...dir.split("/"));
+    await fs.rm(dirPath, { recursive: true, force: true });
+  }
+
   for (const { file, source } of filesToWrite) {
     const outputFile = path.resolve(rootDir, ...file.split("/"));
     await fs.mkdir(path.dirname(outputFile), { recursive: true });
     await fs.writeFile(outputFile, source, "utf-8");
-  }
-
-  for (const dir of staleEmptyDirs) {
-    const dirPath = path.resolve(rootDir, ...dir.split("/"));
-    await fs.rm(dirPath, { recursive: true, force: true });
   }
 
   try {
@@ -1360,6 +1365,19 @@ export async function publishFrameworkIR(
     await fs.rm(manifestFile, { force: true }).catch(() => {});
     throw error;
   }
+}
+
+function isDescendantOfAny(
+  relativePath: string,
+  ancestors: ReadonlySet<string>,
+): boolean {
+  if (ancestors.size === 0) return false;
+  let slash = relativePath.indexOf("/");
+  while (slash !== -1) {
+    if (ancestors.has(relativePath.slice(0, slash))) return true;
+    slash = relativePath.indexOf("/", slash + 1);
+  }
+  return false;
 }
 
 async function collectExistingIRTree(
