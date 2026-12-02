@@ -358,4 +358,49 @@ describe("application-scoped HTTP transport", () => {
       "https://explicit.test/health",
     ]);
   });
+
+  it("reads scoped transport and sends requests on legacy H5 engines without global Headers", async () => {
+    const scope = { buildId: "h5-legacy", applicationId: "app" };
+    globalThis.__EVJS_APP_TRANSPORTS__ = {
+      [JSON.stringify([scope.buildId, scope.applicationId])]: {
+        baseUrl: "https://h5.test/v1",
+        credentials: "include",
+        headers: { "X-Webgw-Appid": "2021001" },
+      },
+    };
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue({
+      ok: true,
+      status: 200,
+      url: "https://h5.test/v1/orders",
+      headers: {
+        get: (name: string) =>
+          name.toLowerCase() === "content-type" ? "application/json" : null,
+      },
+      json: async () => ({ ok: true }),
+    } as unknown as Response);
+    vi.stubGlobal("fetch", fetch);
+    vi.stubGlobal("Headers", undefined);
+
+    expect(readApplicationTransport(scope)).toMatchObject({
+      baseUrl: "https://h5.test/v1",
+    });
+    const api = createFrameworkApiClient(scope);
+    await expect(
+      api.post("/orders", { json: { id: 1 } }).json(),
+    ).resolves.toEqual({
+      ok: true,
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      "https://h5.test/v1/orders",
+      expect.objectContaining({
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "x-webgw-appid": "2021001",
+          "content-type": "application/json",
+        },
+        body: '{"id":1}',
+      }),
+    );
+  });
 });

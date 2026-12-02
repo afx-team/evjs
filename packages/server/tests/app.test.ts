@@ -4922,6 +4922,168 @@ describe("createApp", () => {
     expect(staleEndpoint.status).toBe(404);
     expect(customEndpoint.status).toBe(404);
   });
+
+  it("replaces nested Suspense fallbacks without truncating at an inner closing marker", async () => {
+    const manifest = createManifest();
+    manifest.routing.pages.dashboard.ppr = {
+      delivery: "merge",
+      shell: { js: ["dashboard-ppr-shell.js"], css: [] },
+      regions: {
+        hero: {
+          id: "hero",
+          assets: { js: ["dashboard-hero-ppr-region.js"], css: [] },
+        },
+      },
+    };
+    configurePprRendering(manifest);
+    const app = createApp({
+      framework: {
+        runtime: manifest,
+        render(ctx) {
+          if (!ctx.regionId) {
+            return "<!doctype html><html><body><!--$!--><section><!--$--><span>inner</span><!--/$--><span>outer</span></section><!--/$--><p>after</p></body></html>";
+          }
+          return "<section>resolved-hero</section>";
+        },
+      },
+    });
+
+    const response = await app.request("/dashboard");
+    const html = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-evjs-ppr")).toBe("merged");
+    expect(html).toBe(
+      "<!doctype html><html><body><section>resolved-hero</section><p>after</p></body></html>",
+    );
+  });
+
+  it("streams explicit PPR regions concurrently without head-of-line blocking", async () => {
+    const manifest = createManifest();
+    manifest.routing.pages.dashboard.ppr = {
+      delivery: "stream",
+      shell: { js: ["dashboard-ppr-shell.js"], css: [] },
+      regions: {
+        slow: {
+          id: "slow",
+          assets: { js: ["dashboard-slow-ppr-region.js"], css: [] },
+        },
+        fast: {
+          id: "fast",
+          assets: { js: ["dashboard-fast-ppr-region.js"], css: [] },
+        },
+      },
+    };
+    configurePprRendering(manifest);
+    let resolveSlow: ((value: string) => void) | undefined;
+    const slowPromise = new Promise<string>((resolve) => {
+      resolveSlow = resolve;
+    });
+    const app = createApp({
+      framework: {
+        runtime: manifest,
+        async render(ctx) {
+          if (!ctx.regionId) {
+            return '<!doctype html><html><body><div data-evjs-ppr-region="slow">s</div><div data-evjs-ppr-region="fast">f</div></body></html>';
+          }
+          if (ctx.regionId === "slow") return slowPromise;
+          return "<p>fast-ready</p>";
+        },
+      },
+    });
+
+    const response = await app.request("/dashboard");
+    const reader = response.body?.getReader();
+    expect(reader).toBeDefined();
+    const decoder = new TextDecoder();
+    let streamed = "";
+    while (!streamed.includes("fast-ready")) {
+      const { value, done } = await reader!.read();
+      if (done) break;
+      streamed += decoder.decode(value, { stream: true });
+    }
+    expect(streamed).toContain("fast-ready");
+    expect(streamed).not.toContain("slow-ready");
+
+    resolveSlow?.("<p>slow-ready</p>");
+    while (true) {
+      const { value, done } = await reader!.read();
+      if (done) break;
+      streamed += decoder.decode(value, { stream: true });
+    }
+    expect(streamed).toContain("slow-ready");
+    expect(streamed.indexOf("fast-ready")).toBeLessThan(
+      streamed.indexOf("slow-ready"),
+    );
+  });
+
+  it("canonicalizes PPR region query parameter order and allows Vary: Accept-Encoding in shared cache", async () => {
+    const manifest = createManifest();
+    manifest.routing.pages.dashboard.ppr = {
+      delivery: "merge",
+      shell: { js: ["dashboard-ppr-shell.js"], css: [] },
+      regions: {
+        inventory: {
+          id: "inventory",
+          assets: { js: ["dashboard-inventory-ppr-region.js"], css: [] },
+          cache: { revalidate: 60 },
+        },
+      },
+    };
+    configurePprRendering(manifest);
+    let renderCount = 0;
+    const app = createApp({
+      framework: {
+        runtime: manifest,
+        render() {
+          renderCount += 1;
+          return new Response(`<p>count:${renderCount}</p>`, {
+            headers: {
+              "Content-Type": "text/html",
+              Vary: "Accept-Encoding",
+            },
+          });
+        },
+      },
+    });
+
+    const first = await app.request(
+      "/__evjs/ppr/dashboard/inventory?url=%2Fdashboard%3Fb%3D2%26a%3D1",
+    );
+    const second = await app.request(
+      "/__evjs/ppr/dashboard/inventory?url=%2Fdashboard%3Fa%3D1%26b%3D2",
+    );
+
+    expect(first.headers.get("x-evjs-cache")).toBe("MISS");
+    expect(second.headers.get("x-evjs-cache")).toBe("HIT");
+    expect(await second.text()).toBe("<p>count:1</p>");
+    expect(renderCount).toBe(1);
+  });
+
+  it("preserves multiple Set-Cookie headers returned by HTML render results", async () => {
+    const manifest = createManifest();
+    const headers = new Headers();
+    headers.append("Set-Cookie", "a=1; Path=/");
+    headers.append("Set-Cookie", "b=2; Path=/; HttpOnly");
+    const app = createApp({
+      framework: {
+        runtime: manifest,
+        render() {
+          return {
+            html: "<!doctype html><html><body>ok</body></html>",
+            headers,
+          };
+        },
+      },
+    });
+
+    const response = await app.request("/dashboard");
+    expect(response.status).toBe(200);
+    expect(response.headers.getSetCookie()).toEqual([
+      "a=1; Path=/",
+      "b=2; Path=/; HttpOnly",
+    ]);
+  });
 });
 
 function createManifest(): SpaFrameworkRuntime {

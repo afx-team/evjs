@@ -74,5 +74,6 @@ export type {
   DispatchSuccess,
   ServerFn,
   ServerFunctionRegistry,
+  ServerFunctionRegistryOptions,
 } from "./server-functions/index.js";
 export { createServerFunctionRegistry } from "./server-functions/index.js";

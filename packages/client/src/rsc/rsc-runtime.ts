@@ -2,6 +2,8 @@
  * Framework-generated RSC page bootstrap runtime.
  */
 
+import { scheduleRscRuntimeStart } from "./rsc.js";
+
 export type {
   ReactRscModelOptions,
   ReactRscMountOptions,
@@ -13,3 +15,5 @@ export {
   startReactRscPageRuntime,
   unmountReactRscPage,
 } from "./rsc.js";
+
+scheduleRscRuntimeStart();

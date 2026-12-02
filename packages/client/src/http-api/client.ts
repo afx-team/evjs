@@ -1,3 +1,5 @@
+import { normalizeHeaderEntries } from "@evjs/shared";
+import { mergeClientHeaders } from "../shared/runtime-config.js";
 import { ApiError } from "./error.js";
 import type {
   ApiCall,
@@ -19,7 +21,7 @@ export const API_METHODS = [
 
 /** Create an HTTP client with an isolated snapshot of its transport defaults. */
 export function createApiClient(options: ApiClientOptions = {}): ApiClient {
-  const snapshot = { ...options, headers: new Headers(options.headers) };
+  const snapshot = { ...options, headers: mergeClientHeaders(options.headers) };
   return createLazyApiClient(() => snapshot);
 }
 
@@ -38,7 +40,10 @@ export function createLazyApiClient(
     const response = (async () => {
       if (!snapshot) {
         const defaults = resolveOptions();
-        snapshot = { ...defaults, headers: new Headers(defaults.headers) };
+        snapshot = {
+          ...defaults,
+          headers: mergeClientHeaders(defaults.headers),
+        };
       }
       const { baseUrl, credentials, fetch: fetchImpl } = snapshot;
       requestUrl = resolveApiUrl(baseUrl, path);
@@ -48,10 +53,7 @@ export function createLazyApiClient(
           "[evjs] API request json and body are mutually exclusive.",
         );
       }
-      const mergedHeaders = new Headers(snapshot.headers);
-      new Headers(headers).forEach((value, name) => {
-        mergedHeaders.set(name, value);
-      });
+      let mergedHeaders = mergeClientHeaders(snapshot.headers, headers);
       let requestBody = body;
       if ("json" in options) {
         requestBody = JSON.stringify(json);
@@ -60,8 +62,13 @@ export function createLazyApiClient(
             "[evjs] API request json must be JSON serializable.",
           );
         }
-        if (!mergedHeaders.has("content-type")) {
-          mergedHeaders.set("content-type", "application/json");
+        const hasContentType = normalizeHeaderEntries(mergedHeaders).some(
+          ([name]) => name === "content-type",
+        );
+        if (!hasContentType) {
+          mergedHeaders = mergeClientHeaders(mergedHeaders, {
+            "content-type": "application/json",
+          });
         }
       }
       return (fetchImpl ?? globalThis.fetch).call(globalThis, requestUrl, {

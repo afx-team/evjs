@@ -247,6 +247,8 @@ export interface PagesAppEntryMetadata {
   type: "pages-app";
   /** Browser route prefix applied by the generated SPA router. */
   basepath?: string;
+  /** Split SPA page route modules into on-demand dynamic `import()` chunks. */
+  lazyRoutes?: boolean;
   routes: PagesAppRouteNode[];
   mount: string;
   rootModule?: string;

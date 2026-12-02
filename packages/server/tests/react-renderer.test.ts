@@ -713,6 +713,40 @@ describe("createReactServerRenderAdapter", () => {
     expect(result.html).toContain("<h1>42</h1>");
   });
 
+  it("reports circular page prop serialization errors through onError", async () => {
+    const onError = vi.fn();
+    const circular: Record<string, unknown> = { label: "loop" };
+    circular.self = circular;
+    const adapter = createReactServerRenderAdapter({
+      createProps: () => circular,
+      onError,
+    });
+    const manifest = createManifest();
+    function Page() {
+      return createElement("p", null, "ok");
+    }
+
+    const result = await adapter(
+      { default: Page },
+      {
+        request: new Request("https://example.com/dashboard"),
+        runtime: manifest,
+        pageId: "dashboard",
+        page: manifest.routing.pages.dashboard,
+      },
+    );
+
+    if (!result || result instanceof Response || typeof result === "string") {
+      throw new Error("Expected HTML result.");
+    }
+
+    expect(result.html).toContain(
+      '<script id="__EVJS_PAGE_PROPS__" type="application/json">{}</script>',
+    );
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0]?.[0]).toBeInstanceOf(TypeError);
+  });
+
   it("provides wildcard route params during server render", async () => {
     const adapter = createReactServerRenderAdapter();
     const manifest = createManifest();

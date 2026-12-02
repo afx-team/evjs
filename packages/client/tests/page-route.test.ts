@@ -1642,6 +1642,108 @@ describe("createPagesApp", () => {
       "[evjs] createPagesApp() routes[0].module.pendingComponent must be a React component.",
     );
   });
+
+  it("loads lazyModule page routes on demand, delegates beforeLoad/loader, and retries transient failures", async () => {
+    let attempts = 0;
+    const beforeLoadCalls: unknown[] = [];
+    const loaderCalls: unknown[] = [];
+    function LazyDashboard() {
+      const data = usePageLoaderData<{ ready: boolean }>();
+      return createElement(
+        "div",
+        undefined,
+        `lazy-dashboard:${String(data?.ready)}`,
+      );
+    }
+
+    const { app } = createPagesApp({
+      history: { type: "memory", initialEntries: ["/dashboard"] },
+      routes: [
+        {
+          id: "dashboard",
+          path: "/dashboard",
+          lazyModule: async () => {
+            attempts += 1;
+            if (attempts === 1) {
+              throw new Error("chunk load failed");
+            }
+            return {
+              default: LazyDashboard,
+              beforeLoad(ctx: unknown) {
+                beforeLoadCalls.push(ctx);
+              },
+              loader(ctx: unknown) {
+                loaderCalls.push(ctx);
+                return { ready: true };
+              },
+            };
+          },
+        },
+      ],
+    });
+
+    // Dynamic importer must not run eagerly during createPagesApp().
+    expect(attempts).toBe(0);
+
+    const route = flattenGeneratedRoutes(
+      (app.router as unknown as { routeTree: InspectableGeneratedRoute })
+        .routeTree,
+    ).find((candidate) => candidate.fullPath === "/dashboard");
+    expect(route?.options.beforeLoad).toBeTypeOf("function");
+
+    // First attempt fails; loader must reset so subsequent navigation recovers.
+    await expect(
+      (route?.options.beforeLoad as (ctx: unknown) => Promise<unknown>)({
+        tag: "first",
+      }),
+    ).rejects.toThrow("chunk load failed");
+    expect(attempts).toBe(1);
+
+    // Real router navigation runs beforeLoad -> loader and reuses the memoized chunk.
+    await (app.router as { load(): Promise<void> }).load();
+    expect(attempts).toBe(2);
+    expect(beforeLoadCalls).toHaveLength(1);
+    expect(loaderCalls).toHaveLength(1);
+
+    // Once resolved, EvLazyPageRoute renders synchronously with PageProvider data.
+    const handle = app.createComponent();
+    try {
+      const html = renderToStaticMarkup(createElement(handle.Component));
+      expect(html).toContain("lazy-dashboard:true");
+    } finally {
+      handle.dispose();
+    }
+  });
+
+  it("rejects invalid lazyModule definitions on non-page routes or non-functions", () => {
+    expect(() =>
+      createPagesApp({
+        routes: [
+          {
+            path: "/",
+            lazyModule: "not-a-fn" as never,
+          },
+        ],
+      }),
+    ).toThrow(
+      "[evjs] createPagesApp() routes[0].lazyModule must be a function.",
+    );
+
+    expect(() =>
+      createPagesApp({
+        routes: [
+          {
+            path: "/",
+            kind: "layout",
+            module: { default: () => null },
+            lazyModule: async () => ({ default: () => null }),
+          },
+        ],
+      }),
+    ).toThrow(
+      "[evjs] createPagesApp() routes[0].lazyModule is only supported for page routes.",
+    );
+  });
 });
 
 interface InspectableElement {

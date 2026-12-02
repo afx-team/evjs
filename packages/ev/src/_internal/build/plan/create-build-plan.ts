@@ -635,6 +635,9 @@ function createEntries(
       metadata: {
         type: "pages-app",
         ...(app.basepath ? { basepath: app.basepath } : {}),
+        ...(config.routing?.mode === "spa" && config.routing.lazyRoutes === true
+          ? { lazyRoutes: true }
+          : {}),
         routes: createPagesAppRoutes(graph, app.id),
         mount: app.mount ?? "#app",
         ...(app.rootModule ? { rootModule: app.rootModule } : {}),

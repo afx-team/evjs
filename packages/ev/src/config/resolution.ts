@@ -415,6 +415,12 @@ export interface PageRoutingConfig {
   html?: string;
   /** Mount selector for generated page routes. Default: "#app". */
   mount?: string;
+  /**
+   * Split SPA page route modules into dynamic `import()` chunks loaded on demand.
+   *
+   * Valid only with `mode: "spa"`. Default: `false`.
+   */
+  lazyRoutes?: boolean;
 }
 
 export type PageRoutingMode = "spa" | "mpa";
@@ -566,6 +572,7 @@ export interface PageRouteDiscoveryMetadata {
 export interface ResolvedPageRoutingConfig {
   mode: PageRoutingMode;
   basepath?: string;
+  lazyRoutes?: boolean;
   html: string;
   mount: string;
   routes: PageRouteNode[];
@@ -621,6 +628,7 @@ const PUBLIC_PAGE_ROUTING_CONFIG_KEYS = new Set([
   "basepath",
   "html",
   "mount",
+  "lazyRoutes",
 ]);
 const PUBLIC_CONFIG_ROUTE_APPLICATION_KEYS = new Set([
   "pageRoot",
@@ -1977,11 +1985,23 @@ function resolvePageRoutingConfig(
       '[evjs] routing.basepath is only supported with routing.mode: "spa".',
     );
   }
+  if (
+    options.lazyRoutes !== undefined &&
+    typeof options.lazyRoutes !== "boolean"
+  ) {
+    throw new Error("[evjs] routing.lazyRoutes must be a boolean.");
+  }
+  if (mode === "mpa" && options.lazyRoutes !== undefined) {
+    throw new Error(
+      '[evjs] routing.lazyRoutes is only supported with routing.mode: "spa".',
+    );
+  }
   return {
     mode,
     ...(options.basepath !== undefined
       ? { basepath: assertPageRoutingBasepath(options.basepath) }
       : {}),
+    ...(options.lazyRoutes === true ? { lazyRoutes: true } : {}),
     html:
       options.html === undefined
         ? defaultHtml
@@ -1999,7 +2019,7 @@ function validatePageRoutingConfigKeys(routing: Record<string, unknown>): void {
     routing,
     PUBLIC_PAGE_ROUTING_CONFIG_KEYS,
     "routing",
-    "mode, basepath, html, or mount",
+    "mode, basepath, html, mount, or lazyRoutes",
   );
 }
 

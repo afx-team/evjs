@@ -563,6 +563,9 @@ describe("React RSC runtime", () => {
     try {
       vi.resetModules();
       await import("../src/rsc/rsc.js");
+      expect(queuedStarts).toHaveLength(0);
+
+      await import("../src/rsc/rsc-runtime.js");
 
       expect(queuedStarts).toHaveLength(1);
       queuedStarts[0]();

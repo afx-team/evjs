@@ -20,6 +20,8 @@ export {
   isHttpMethod,
   isRscFlightContentType,
   isTextHtmlContentType,
+  mergeHeadersInit,
+  normalizeHeaderEntries,
   RSC_FLIGHT_CONTENT_TYPE,
   TEXT_HTML_CONTENT_TYPE,
   TEXT_HTML_UTF8_CONTENT_TYPE,

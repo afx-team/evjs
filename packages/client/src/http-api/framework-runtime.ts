@@ -1,6 +1,7 @@
 import {
   assertClientRuntimeTransport,
   type ClientRuntimeTransport,
+  mergeClientHeaders,
 } from "../shared/runtime-config.js";
 import { createApiClient, createLazyApiClient } from "./client.js";
 import type { ApiClient, ApiClientOptions } from "./types.js";
@@ -40,12 +41,12 @@ export function createFrameworkApiClient(
   // A missing browser bootstrap must not prevent SSR from importing a Page;
   // report configuration failures only when that Page attempts an API request.
   try {
-    const overrides = { ...transport, headers: new Headers(transport.headers) };
+    const overrides = {
+      ...transport,
+      headers: mergeClientHeaders(transport.headers),
+    };
     const defaults = resolveDefaults(scope);
-    const headers = new Headers(defaults?.headers);
-    overrides.headers.forEach((value, key) => {
-      headers.set(key, value);
-    });
+    const headers = mergeClientHeaders(defaults?.headers, overrides.headers);
     return createApiClient({
       baseUrl: overrides.baseUrl ?? defaults?.baseUrl,
       credentials: overrides.credentials ?? defaults?.credentials,

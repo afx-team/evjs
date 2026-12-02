@@ -11,6 +11,7 @@ export interface BuildPlanConfig {
   routing?: {
     mode: "spa" | "mpa";
     basepath?: string;
+    lazyRoutes?: boolean;
   };
   transport?: {
     baseUrl?: string;

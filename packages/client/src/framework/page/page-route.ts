@@ -34,8 +34,10 @@ import {
 import {
   type ComponentType,
   createElement,
+  lazy,
   type ReactElement,
   type ReactNode,
+  Suspense,
   useEffect,
   useSyncExternalStore,
 } from "react";
@@ -102,6 +104,8 @@ export interface PageDefinition {
   parentId?: string;
   kind?: PageRouteKind;
   module?: PageModule;
+  /** Optional dynamic importer for on-demand SPA page route code splitting. */
+  lazyModule?: () => Promise<PageModule>;
   redirect?: PageRouteRedirect;
   wrappers?: PageWrapperModule[];
   /** Bypass the generated Application/root layout for this route branch. */
@@ -631,6 +635,7 @@ function clonePageDefinitions(
   return definitions.map((definition) => ({
     ...definition,
     ...(definition.module ? { module: { ...definition.module } } : {}),
+    ...(definition.lazyModule ? { lazyModule: definition.lazyModule } : {}),
     ...(definition.redirect
       ? { redirect: { ...definition.redirect } as PageRouteRedirect }
       : {}),
@@ -903,37 +908,170 @@ function createGeneratedRouteBehavior(
       },
     };
   }
+  if (definition.lazyModule) {
+    const lazyLoader = createMemoizedLazyPageLoader(
+      definition.lazyModule,
+      definition.path,
+      definition.module,
+    );
+    const LazyPageInner = lazy(async () => {
+      const loaded = await lazyLoader.load();
+      return {
+        default: function LoadedLazyPage(props: {
+          pageProps: {
+            params: Record<string, string>;
+            search: Record<string, unknown>;
+            loaderData: unknown;
+          };
+        }) {
+          return renderPageModuleContent(
+            loaded,
+            definition,
+            hasChildren,
+            props.pageProps,
+          );
+        },
+      };
+    });
+
+    return {
+      ...pickRouteOptions(mod),
+      async beforeLoad(ctx: unknown) {
+        const loaded = await lazyLoader.load();
+        return loaded.beforeLoad?.(ctx);
+      },
+      async loader(ctx: unknown) {
+        const loaded = await lazyLoader.load();
+        return loaded.loader?.(ctx);
+      },
+      component: function EvLazyPageRoute() {
+        const route = getRoute();
+        const pageProps = {
+          params: route.useParams(),
+          search: route.useSearch(),
+          loaderData: route.useLoaderData(),
+        };
+        const loaded = lazyLoader.getLoaded();
+        if (loaded) {
+          return renderPageModuleContent(
+            loaded,
+            definition,
+            hasChildren,
+            pageProps,
+          );
+        }
+        const fallback = mod.pendingComponent
+          ? createElement(mod.pendingComponent)
+          : null;
+        return createElement(
+          Suspense,
+          { fallback },
+          createElement(LazyPageInner, { pageProps }),
+        );
+      },
+    };
+  }
+
   return {
     ...pickRouteOptions(mod),
     component: function EvPageRoute() {
-      const Component = mod.default;
-      if (!Component) {
-        throw new Error(
-          `[evjs] Page route ${definition.path} must export a default React component.`,
-        );
-      }
       const route = getRoute();
       const pageProps = {
         params: route.useParams(),
         search: route.useSearch(),
         loaderData: route.useLoaderData(),
       };
-      const outlet = hasChildren ? createElement(Outlet) : undefined;
-      const PageComponent = Component as ComponentType<{
-        children?: ReactNode;
-      }>;
-      const page = createElement(
-        PageComponent,
-        outlet ? { children: outlet } : undefined,
-      );
-
-      return createElement(
-        PageProvider,
-        { value: pageProps },
-        applyRouteWrappers(page, definition.wrappers ?? []),
-      );
+      return renderPageModuleContent(mod, definition, hasChildren, pageProps);
     },
   };
+}
+
+interface MemoizedLazyPageLoader {
+  load(): Promise<PageModule>;
+  getLoaded(): PageModule | undefined;
+}
+
+function createMemoizedLazyPageLoader(
+  loader: () => Promise<PageModule>,
+  routePath: string,
+  staticModule?: PageModule,
+): MemoizedLazyPageLoader {
+  let pending: Promise<PageModule> | undefined;
+  let resolved: PageModule | undefined;
+
+  return {
+    getLoaded() {
+      return resolved;
+    },
+    load() {
+      if (resolved) return Promise.resolve(resolved);
+      if (!pending) {
+        pending = Promise.resolve()
+          .then(() => loader())
+          .then((loaded) => {
+            if (!isRecord(loaded)) {
+              throw new Error(
+                `[evjs] Lazy page route ${routePath} loader must resolve to a module object.`,
+              );
+            }
+            const merged: PageModule = {
+              ...(staticModule ?? {}),
+              ...loaded,
+            };
+            if (merged.default == null) {
+              throw new Error(
+                `[evjs] Page route ${routePath} must export a default React component.`,
+              );
+            }
+            if (!isReactComponentExport(merged.default)) {
+              throw new Error(
+                `[evjs] Page route ${routePath} default export must be a React component.`,
+              );
+            }
+            assertPageModuleOptions(merged, `lazy route ${routePath}`);
+            resolved = merged;
+            return merged;
+          })
+          .catch((error) => {
+            pending = undefined;
+            throw error;
+          });
+      }
+      return pending;
+    },
+  };
+}
+
+function renderPageModuleContent(
+  mod: PageModule,
+  definition: NormalizedPageDefinition,
+  hasChildren: boolean,
+  pageProps: {
+    params: Record<string, string>;
+    search: Record<string, unknown>;
+    loaderData: unknown;
+  },
+): ReactElement {
+  const Component = mod.default;
+  if (!Component) {
+    throw new Error(
+      `[evjs] Page route ${definition.path} must export a default React component.`,
+    );
+  }
+  const outlet = hasChildren ? createElement(Outlet) : undefined;
+  const PageComponent = Component as ComponentType<{
+    children?: ReactNode;
+  }>;
+  const page = createElement(
+    PageComponent,
+    outlet ? { children: outlet } : undefined,
+  );
+
+  return createElement(
+    PageProvider,
+    { value: pageProps },
+    applyRouteWrappers(page, definition.wrappers ?? []),
+  );
 }
 
 function applyRouteWrappers(
@@ -995,18 +1133,51 @@ function assertCreatePagesAppOptions(
       index,
     );
     assertUniqueRouteId(routeId, routePath, routeIdOwners);
-    const requiresModule = routeKind === "page" || routeKind === "layout";
+    if (
+      routeDefinition.lazyModule !== undefined &&
+      typeof routeDefinition.lazyModule !== "function"
+    ) {
+      throw new Error(
+        `[evjs] createPagesApp() ${routePath}.lazyModule must be a function.`,
+      );
+    }
+    if (routeKind !== "page" && routeDefinition.lazyModule !== undefined) {
+      throw new Error(
+        `[evjs] createPagesApp() ${routePath}.lazyModule is only supported for page routes.`,
+      );
+    }
+    const hasLazyModule =
+      routeKind === "page" && routeDefinition.lazyModule !== undefined;
+    const requiresModule =
+      (routeKind === "page" && !hasLazyModule) || routeKind === "layout";
     if (requiresModule && !isRecord(routeDefinition.module)) {
       throw new Error(
         `[evjs] createPagesApp() ${routePath}.module must be an object.`,
       );
     }
-    if (!requiresModule && routeDefinition.module !== undefined) {
+    if (
+      hasLazyModule &&
+      routeDefinition.module !== undefined &&
+      !isRecord(routeDefinition.module)
+    ) {
+      throw new Error(
+        `[evjs] createPagesApp() ${routePath}.module must be an object.`,
+      );
+    }
+    if (
+      !requiresModule &&
+      !hasLazyModule &&
+      routeDefinition.module !== undefined
+    ) {
       throw new Error(
         `[evjs] createPagesApp() ${routePath}.module is not supported for ${routeKind} routes.`,
       );
     }
-    if (routeKind === "page" && routeDefinition.module?.default == null) {
+    if (
+      routeKind === "page" &&
+      !hasLazyModule &&
+      routeDefinition.module?.default == null
+    ) {
       throw new Error(
         `[evjs] Page route ${routeDefinition.path} must export a default React component.`,
       );
@@ -1044,6 +1215,9 @@ function assertCreatePagesAppOptions(
         : {}),
       kind: routeKind,
       ...(routeDefinition.module ? { module: routeDefinition.module } : {}),
+      ...(routeDefinition.lazyModule
+        ? { lazyModule: routeDefinition.lazyModule }
+        : {}),
       ...(routeDefinition.redirect
         ? { redirect: routeDefinition.redirect }
         : {}),

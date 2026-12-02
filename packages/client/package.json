@@ -34,6 +34,9 @@
   "license": "MIT",
   "author": "xusd320",
   "type": "module",
+  "sideEffects": [
+    "./esm/rsc/rsc-runtime.js"
+  ],
   "types": "./esm/index.d.ts",
   "publishConfig": {
     "access": "public"
