@@ -1,0 +1,88 @@
+packages/cli/src/cli.ts
+  h_65360c0a690f1b 1-9
+packages/cli/src/commands/inspect/report.ts
+  h_65360c0a690f1b 160-168,208-212
+packages/cli/src/index.ts
+  h_65360c0a690f1b 17-25
+packages/cli/src/program/command-program.ts
+  h_65360c0a690f1b 54-134,138,140-141,157-193,205-208,285-314
+packages/cli/src/program/run.ts
+  h_65360c0a690f1b 10-15,60,62,66-82,84-94
+packages/cli/tests/cli.test.ts
+  h_65360c0a690f1b 8,323-455
+packages/cli/tests/inspect.test.ts
+  h_65360c0a690f1b 807-919
+packages/cli/tests/plugin-hooks.test.ts
+  h_65360c0a690f1b 61-62,70,155-156
+packages/create-app/src/scaffolding/run.ts
+  h_65360c0a690f1b 29-35,152
+packages/create-app/tests/scaffold.test.ts
+  h_65360c0a690f1b 454-493
+packages/ev/src/_internal/build/bundler/stats-utils.ts
+  h_65360c0a690f1b 1-143
+packages/ev/src/_internal/build/dev/revision.ts
+  h_65360c0a690f1b 89,206,213-218,286
+packages/ev/src/_internal/build/dev/server-gateway.ts
+  h_65360c0a690f1b 8,43-87,106,115,122-146,150,213-214,259-410,438-439,485-489
+packages/ev/src/_internal/build/dev/session.ts
+  h_65360c0a690f1b 67,111-113,120-125,138
+packages/ev/src/_internal/build/dev/supervisor.ts
+  h_65360c0a690f1b 409
+packages/ev/src/_internal/build/dev/watch.ts
+  h_65360c0a690f1b 81-85,88,485-486,488,1289-1291,1294,1303-1337,1348-1351,1366,1370-1371,1410,1412-1413,1644,1646-1654
+packages/ev/src/_internal/build/generated-ir/generated-contributions.ts
+  h_65360c0a690f1b 210,244,291,336-338,347,350-356,361-369,371,375-377,383,385-413,600,603,609-613,615-627,1232,1234-1237,1245,1247-1259,1261-1346,1352-1356,1365-1395
+packages/ev/src/_internal/build/index.ts
+  h_65360c0a690f1b 38-49,150-153
+packages/ev/src/_internal/build/operations/analyze-and-materialize.ts
+  h_65360c0a690f1b 67,77-81,119,122
+packages/ev/src/_internal/build/operations/commands.ts
+  h_65360c0a690f1b 303-304,311-316,331,342,349-354
+packages/ev/src/_internal/build/operations/inspect.ts
+  h_65360c0a690f1b 14,34,36,39,66-69,143,241-242,249-254,259,264-267,284,299-300,314,316-343,409-411
+packages/ev/src/_internal/build/plan/runtime-server.ts
+  h_65360c0a690f1b 279,283-290,293
+packages/ev/src/_internal/build/plugins/lifecycle.ts
+  h_65360c0a690f1b 1,24-26,187-192,196-198,201-209,213,215,217-221,231-233,236,244-248,253-268,371-373,382-383,398,759-846,869-871,878-879
+packages/ev/src/deployment/adapters.ts
+  h_65360c0a690f1b 1167-1170,1174-1176,1179,1245-1249,1252
+packages/ev/src/plugin/contracts.ts
+  h_65360c0a690f1b 9,18,175-176,342-343,351-362,597,610-617,835-868,990-995
+packages/ev/src/plugin/hook-names.ts
+  h_65360c0a690f1b 9
+packages/ev/src/plugin/index.ts
+  h_65360c0a690f1b 64-66
+packages/ev/tests/build-tools-graph-plan.test.ts
+  h_65360c0a690f1b 2637-2653
+packages/ev/tests/commands.test.ts
+  h_65360c0a690f1b 1607-1672
+packages/ev/tests/deployment.test.ts
+  h_65360c0a690f1b 52-53,549-550,587-591,639
+packages/ev/tests/dev-server-gateway.test.ts
+  h_65360c0a690f1b 2,4,212-447
+packages/ev/tests/dev-supervisor.test.ts
+  h_65360c0a690f1b 1216-1327
+packages/ev/tests/package-surface.test.ts
+  h_65360c0a690f1b 264,273,292,295,301-303,312
+packages/ev/tests/plugin-lifecycle.test.ts
+  h_65360c0a690f1b 2-3,12,29-48,53,59,99,139,161,171,194,255,258,343,347,376,379,556,577,603,625,657,689-904
+packages/ev/tests/plugin-settings.test.ts
+  h_65360c0a690f1b 1460
+packages/plugin-qiankun/src/runtime/integration.ts
+  h_65360c0a690f1b 518-528,532,550-552,1099-1100,1111-1126,1166,1187,1191,1199-1207
+packages/plugin-qiankun/tests/plugin.test.ts
+  h_65360c0a690f1b 574,663,673-678
+packages/plugin-qiankun/tests/runtime.test.ts
+  h_65360c0a690f1b 272,313-316,325-329,331
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "69696bb6ec986edb79284439f668bf9c73f8f781",
+  "prompts": {},
+  "humans": {
+    "h_65360c0a690f1b": {
+      "author": "xusd320 <xusd320@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+e2e/fixtures.ts
+  s_f232d466d572ea::t_4ee1385d64ff9e 376-379
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "287736a616b6dd7b5fa8ae7b6e9789707a7c5450",
+  "prompts": {},
+  "sessions": {
+    "s_f232d466d572ea": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23497-3767-72c0-a795-64cf9cd8da7c",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "xusd320 <xusd320@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+packages/client/src/framework/page/page-route.ts
+  s_f232d466d572ea::t_2f30bc7327d704 37,40,107-108,638,911-974,984-987,989-1040,1045-1076,1136-1152,1158-1171,1176-1180,1218-1220
+packages/ev/tests/lazy-routes.test.ts
+  s_f232d466d572ea::t_d94c4e25f11061 1-113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "e70638cb55e5cf2f765d5182e1e3ea8cb8b18fc6",
+  "prompts": {},
+  "sessions": {
+    "s_f232d466d572ea": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23497-3767-72c0-a795-64cf9cd8da7c",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "xusd320 <xusd320@gmail.com>"
+    }
+  }
+}

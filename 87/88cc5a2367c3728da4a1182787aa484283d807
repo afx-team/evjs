@@ -1,0 +1,38 @@
+packages/client/src/framework/page/page-route.ts
+  h_65360c0a690f1b 917-974,977,986-996,1001,1011-1019,1023,1028-1032,1035
+packages/client/tests/page-route.test.ts
+  h_65360c0a690f1b 2,1719-1842,1887-1888
+packages/ev/src/_internal/build/analysis/page-module-exports.ts
+  h_65360c0a690f1b 20-24,34-55,68-72,80
+packages/ev/src/_internal/build/generated-ir/generated-contributions.ts
+  h_65360c0a690f1b 1309-1314,1351-1355,1370-1382
+packages/ev/src/_internal/build/generated-ir/sources/client-entry-source.ts
+  h_65360c0a690f1b 56
+packages/ev/src/_internal/build/graph/create-core-graph.ts
+  h_65360c0a690f1b 21-24,300,321,500-501,532-534,536
+packages/ev/src/_internal/build/graph/types.ts
+  h_65360c0a690f1b 22-23
+packages/ev/src/_internal/build/operations/analyze-and-materialize.ts
+  h_65360c0a690f1b 89-94
+packages/ev/src/_internal/build/plan/create-build-plan.ts
+  h_65360c0a690f1b 499-503,624,629-630,645-650,722,736-738,753
+packages/ev/src/_internal/build/plan/types.ts
+  h_65360c0a690f1b 44-45
+packages/ev/tests/commands.test.ts
+  h_65360c0a690f1b 1673-1708
+packages/ev/tests/lazy-routes.test.ts
+  h_65360c0a690f1b 1-5,9-41,150-262
+packages/shared/src/manifest/contracts.ts
+  h_65360c0a690f1b 272-273
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8788cc5a2367c3728da4a1182787aa484283d807",
+  "prompts": {},
+  "humans": {
+    "h_65360c0a690f1b": {
+      "author": "xusd320 <xusd320@gmail.com>"
+    }
+  }
+}

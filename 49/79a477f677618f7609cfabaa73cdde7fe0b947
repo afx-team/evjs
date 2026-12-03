@@ -1,0 +1,14 @@
+packages/server/src/framework-rendering/runtime.ts
+  h_65360c0a690f1b 481-487,557-578,1383,1651,1792-2009
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "4979a477f677618f7609cfabaa73cdde7fe0b947",
+  "prompts": {},
+  "humans": {
+    "h_65360c0a690f1b": {
+      "author": "xusd320 <xusd320@gmail.com>"
+    }
+  }
+}
