@@ -684,6 +684,7 @@ describe("utoopackAdapter dev", () => {
       expect(app.outputs).toHaveLength(1);
       expect(app.rebuildFlags).toEqual([false]);
       expect(app.onServerBundleReady).toHaveBeenCalledOnce();
+      expect(app.onServerBundleReady).toHaveBeenCalledWith("commonjs");
       // Server rebuilds reuse the captured client output, even while a new
       // client write has not yet reached its completion callback.
       await fs.promises.writeFile(

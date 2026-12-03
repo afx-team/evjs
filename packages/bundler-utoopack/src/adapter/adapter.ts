@@ -522,7 +522,7 @@ class UtoopackDevController implements BundlerDevController {
         hasRuntimeServerEntry(this.options.plan) &&
         !this.closed
       ) {
-        await this.options.onServerBundleReady();
+        await this.options.onServerBundleReady("commonjs");
       }
       this.acceptedFacts = facts;
     }

@@ -221,8 +221,8 @@ export interface BundlerDevContext<TBundlerCfg = unknown>
       facts: BundlerBuildFacts,
       options: { readonly isRebuild: boolean },
     ) => Promise<BundlerBuildFactsDisposition>;
-    /** Notify the framework that this session's server bundle is ready. */
-    onServerBundleReady: () => Promise<void>;
+    /** A known CommonJS runtime can load directly. Other entries use Node's module loader. */
+    onServerBundleReady: (format?: "commonjs") => Promise<void>;
   };
 }
 

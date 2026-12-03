@@ -151,6 +151,7 @@ export async function startDevSession<TBundlerCfg>(
 
   const restartApiServer = async (
     state: DevApiRuntimeState<TBundlerCfg>,
+    format?: "commonjs",
   ): Promise<boolean> => {
     if (closing) return false;
     const serverBundlePath = await findDevServerBundlePath(
@@ -167,6 +168,12 @@ export async function startDevSession<TBundlerCfg>(
     const serverPort = gateway.upstreamPort;
     const devRootDir = path.resolve(options.cwd, state.plan.distDir);
     const bootstrapPath = path.join(devRootDir, "_dev_start.cjs");
+    // Match Node's imported CommonJS default without scanning the bundled
+    // source for synthetic named exports. The app only consumes the default.
+    const loadServerEntry =
+      format === "commonjs"
+        ? `{ default: require(${JSON.stringify(serverBundlePath)}) }`
+        : `await import(${JSON.stringify(pathToFileURL(serverBundlePath).href)})`;
     const { writeOwnedOutputFile } = await import(
       "../output/owned-file-output.js"
     );
@@ -181,7 +188,7 @@ export async function startDevSession<TBundlerCfg>(
         `globalThis.__EVJS_DEV_PAGE_RENDER_PROXY_HEADER__ = ${JSON.stringify(DEV_PAGE_RENDER_PROXY_HEADER)};`,
         `const serverDir = path.dirname(${JSON.stringify(serverBundlePath)});`,
         `globalThis.__EVJS_SERVER_MODULE_LOADER__ = async (asset) => { const mod = await import(pathToFileURL(path.resolve(serverDir, asset)).href); const nested = mod && typeof mod.default === "object" ? mod.default : undefined; return nested && ("default" in nested || "render" in nested) ? nested : mod; };`,
-        `const serverModule = await import(${JSON.stringify(pathToFileURL(serverBundlePath).href)});`,
+        `const serverModule = ${loadServerEntry};`,
         `const handler = serverModule.default?.default ?? serverModule.default ?? serverModule;`,
         `const { serve } = require("@evjs/ev/_internal/server/node");`,
         `const server = serve({ fetch: handler.fetch }, { port: ${serverPort}, host: "127.0.0.1", https: ${JSON.stringify(state.config.server.dev.https ?? false)} });`,
@@ -383,7 +390,7 @@ export async function startDevSession<TBundlerCfg>(
               : ("published" as const),
           );
         },
-        async onServerBundleReady() {
+        async onServerBundleReady(format) {
           if (closing || abortController.signal.aborted) return;
           const state: DevApiRuntimeState<TBundlerCfg> = {
             config: options.config,
@@ -391,7 +398,7 @@ export async function startDevSession<TBundlerCfg>(
             plan: options.plan,
             serverEntry,
           };
-          const cycle = apiQueue.then(() => restartApiServer(state));
+          const cycle = apiQueue.then(() => restartApiServer(state, format));
           apiQueue = cycle.then(
             () => undefined,
             () => undefined,
