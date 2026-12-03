@@ -9,6 +9,7 @@ import type {
   BundlerDevController,
 } from "../src/_internal/build/bundler/contracts.js";
 import { type DevOptions, dev } from "../src/_internal/build/commands.js";
+import { reserveClientDevMiddlewareUpstreamPort } from "../src/_internal/build/dev/client-middleware-server.js";
 import type { Config } from "../src/config/index.js";
 import type { Plugin, PluginCliShortcut } from "../src/plugin/index.js";
 
@@ -896,7 +897,18 @@ describe("immutable dev supervisor", { timeout: 15_000 }, () => {
         dev: { clientMiddleware: false, spaPageChanges: true },
       },
     };
-    const run = dev({ routing: { mode: "spa" } }, { cwd, bundler });
+    const [port, serverPort] = await Promise.all([
+      reserveClientDevMiddlewareUpstreamPort(),
+      reserveClientDevMiddlewareUpstreamPort(),
+    ]);
+    const run = dev(
+      {
+        routing: { mode: "spa" },
+        dev: { port },
+        server: { dev: { port: serverPort } },
+      },
+      { cwd, bundler },
+    );
     try {
       await vi.waitFor(() => expect(controlled.starts).toHaveLength(1));
       const context = controlled.starts[0];
