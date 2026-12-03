@@ -20,7 +20,7 @@ export interface DevServerGateway {
   readonly failure: Promise<never>;
   /** Block admission, drain responses, then end any left after the grace period. */
   suspend(): Promise<void>;
-  /** Hold new requests during a runtime metadata update, preserving active streams. */
+  /** Hold new requests during a runtime metadata update and return 503 if it stalls. */
   holdRequests(): () => void;
   resume(): void;
   /** Fail queued and future requests until a successful resume. */
@@ -43,6 +43,7 @@ interface GatewayRequest {
 }
 
 const DRAIN_TIMEOUT_MS = 10_000;
+const HOLD_TIMEOUT_MS = 10_000;
 
 function createUpstreamHttpHeaders(
   headers: IncomingMessage["headers"],
@@ -103,6 +104,7 @@ export async function startDevServerGateway(
 
   let state: "suspended" | "holding" | "ready" | "failed" | "closed" =
     "suspended";
+  let holdTimer: NodeJS.Timeout | undefined;
   let unavailableReason: unknown;
   let upstreamPort = 0;
   let releaseUpstreamPort: (() => Promise<void>) | undefined;
@@ -414,11 +416,25 @@ export async function startDevServerGateway(
       }
     },
   );
-  const fail = (error: unknown) => {
-    if (state === "closed") return;
+  const clearHold = () => {
+    clearTimeout(holdTimer);
+    holdTimer = undefined;
+  };
+  const rejectRequests = (error: unknown) => {
     state = "failed";
     unavailableReason = error;
     for (const exchange of pending) exchange.unavailable(error);
+  };
+  const fail = (error: unknown) => {
+    if (state === "closed") return;
+    clearHold();
+    rejectRequests(error);
+  };
+  const resume = () => {
+    if (state === "closed" || holdTimer) return;
+    state = "ready";
+    unavailableReason = undefined;
+    for (const exchange of pending) exchange.forward();
   };
   const unexpected = (error: unknown) => {
     if (state === "closed") return;
@@ -434,6 +450,7 @@ export async function startDevServerGateway(
 
   const close = (): Promise<void> => {
     if (closePromise) return closePromise;
+    clearHold();
     state = "closed";
     options.signal.removeEventListener("abort", onAbort);
     settleDrain(
@@ -484,13 +501,23 @@ export async function startDevServerGateway(
       failure,
       fail,
       close,
+      resume,
       holdRequests() {
         if (state !== "ready") return () => {};
         state = "holding";
+        const timer = setTimeout(() => {
+          // A late publication can still succeed. Serve 503 until its metadata is ready.
+          rejectRequests(
+            new Error(
+              `SPA route update timed out after ${HOLD_TIMEOUT_MS} ms.`,
+            ),
+          );
+        }, HOLD_TIMEOUT_MS).unref();
+        holdTimer = timer;
         return () => {
-          if (state !== "holding") return;
-          state = "ready";
-          for (const exchange of pending) exchange.forward();
+          if (holdTimer !== timer) return;
+          clearHold();
+          resume();
         };
       },
       suspend() {
@@ -499,6 +526,7 @@ export async function startDevServerGateway(
             new Error("[evjs] Development API gateway is closed."),
           );
         }
+        clearHold();
         state = "suspended";
         for (const tunnel of tunnels) tunnel.cancel();
         if (active.size === 0) {
@@ -517,12 +545,6 @@ export async function startDevServerGateway(
           drain = { promise, settle, timer };
         }
         return drain.promise;
-      },
-      resume() {
-        if (state === "closed" || state === "holding") return;
-        state = "ready";
-        unavailableReason = undefined;
-        for (const exchange of pending) exchange.forward();
       },
     };
   } catch (error) {

@@ -152,9 +152,15 @@ With Utoopack, adding, moving, or removing a client-rendered SPA page can keep
 the running compiler and API process. This applies to projects that use a single
 `index.html` shell and no plugins, custom dev proxy rules, or server functions,
 provided the server routes and compiler settings stay the same.
-Visible pages reload after the new route table is ready in the browser build
-and API process. Other semantic changes keep the browser
-address while the development session restarts. Requests during that switch
+While the route table updates in place, the API gateway queues new HTTP
+requests and WebSocket handshakes. Existing streams continue. If the update
+takes more than 10 seconds, queued and arriving requests receive a 503 with
+a timeout message. Forwarding resumes when the route table is ready or a new
+session takes over. Visible pages reload once the browser build and API process
+have the new route table.
+
+Other semantic changes keep the browser address while the development session
+restarts. Requests during that switch
 can briefly return 503. Visible pages automatically reload once the new session
 is ready, then receive normal HMR updates. A background tab checks the session
 when you return to it.
