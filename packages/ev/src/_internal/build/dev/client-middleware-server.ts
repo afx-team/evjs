@@ -59,24 +59,39 @@ export interface DevClientListener extends ClientDevMiddlewareServerHandle {
   refreshDocument(id: string, signal: AbortSignal): void;
 }
 
-/** Reserve a best-effort loopback port for a bundler's private listener. */
-export async function reserveClientDevMiddlewareUpstreamPort(): Promise<number> {
-  const server = net.createServer();
+/** Keep a private port bound until its owner is ready to listen. */
+export async function holdDevLoopbackPort(): Promise<{
+  port: number;
+  release(): Promise<void>;
+}> {
+  const server = net.createServer((socket) => socket.destroy());
+  let closing: Promise<void> | undefined;
+  const release = () =>
+    (closing ??= new Promise<void>((resolve) => server.close(() => resolve())));
   try {
     await new Promise<void>((resolve, reject) => {
       server.once("error", reject);
-      server.listen(0, "127.0.0.1", resolve);
+      server.listen(0, "127.0.0.1", () => {
+        server.off("error", reject);
+        resolve();
+      });
     });
     const address = server.address();
     if (!address || typeof address === "string") {
-      throw new Error(
-        "[evjs] Unable to reserve a client middleware upstream port.",
-      );
+      throw new Error("[evjs] Unable to reserve a loopback port.");
     }
-    return address.port;
-  } finally {
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    return { port: address.port, release };
+  } catch (error) {
+    await release();
+    throw error;
   }
+}
+
+/** Find a best-effort loopback port for a bundler's private listener. */
+export async function reserveClientDevMiddlewareUpstreamPort(): Promise<number> {
+  const reservation = await holdDevLoopbackPort();
+  await reservation.release();
+  return reservation.port;
 }
 
 /**

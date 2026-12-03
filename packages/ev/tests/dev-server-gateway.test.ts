@@ -1,6 +1,7 @@
 import { once } from "node:events";
 import http from "node:http";
 import https from "node:https";
+import net from "node:net";
 import type { Duplex } from "node:stream";
 import { serve } from "@evjs/server/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -22,6 +23,7 @@ async function setup(
     signal: abort.signal,
     ...options,
   });
+  await gateway.releaseUpstreamPort();
   const child = serve(
     { fetch },
     {
@@ -42,6 +44,42 @@ async function setup(
 const delay = () => new Promise((resolve) => setTimeout(resolve, 30));
 
 describe("development API server gateway", () => {
+  it.each([
+    "handoff",
+    "close",
+    "abort",
+  ] as const)("reserves the API child's loopback port until %s", async (action) => {
+    const abort = new AbortController();
+    const gateway = await startDevServerGateway({
+      cwd: process.cwd(),
+      port: 0,
+      https: false,
+      signal: abort.signal,
+    });
+    const upstream = net.createServer();
+    cleanups.push(async () => {
+      await gateway.close();
+      if (upstream.listening) {
+        upstream.close();
+        await once(upstream, "close");
+      }
+    });
+    const bind = async () => {
+      upstream.listen(gateway.upstreamPort, "127.0.0.1");
+      await once(upstream, "listening");
+    };
+
+    await expect(bind()).rejects.toMatchObject({ code: "EADDRINUSE" });
+    if (action === "abort") {
+      abort.abort();
+      await vi.waitFor(bind);
+    } else {
+      if (action === "handoff") await gateway.releaseUpstreamPort();
+      else await gateway.close();
+      await bind();
+    }
+  });
+
   it("keeps new requests held until a runtime update releases them", async () => {
     let runtime = "before";
     const { gateway } = await setup(() => new Response(runtime));
@@ -238,6 +276,7 @@ describe("development API server gateway", () => {
     upstream.on("connection", () => {
       connectionCount += 1;
     });
+    await gateway.releaseUpstreamPort();
     await new Promise<void>((resolve) =>
       upstream.listen(gateway.upstreamPort, "127.0.0.1", () => resolve()),
     );
@@ -296,6 +335,7 @@ describe("development API server gateway", () => {
         socket.write(`echo:${chunk.toString("utf-8")}`);
       });
     });
+    await gateway.releaseUpstreamPort();
     await new Promise<void>((resolve) =>
       upstream.listen(gateway.upstreamPort, "127.0.0.1", () => resolve()),
     );
@@ -425,6 +465,7 @@ describe("development API server gateway", () => {
         socket.write(`tls:${chunk.toString("utf-8")}`);
       });
     });
+    await gateway.releaseUpstreamPort();
     await new Promise<void>((resolve) =>
       upstream.listen(gateway.upstreamPort, "127.0.0.1", () => resolve()),
     );

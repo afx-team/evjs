@@ -299,6 +299,7 @@ export async function startDevSession<TBundlerCfg>(
     if (apiProcessController.process) logger.info`Restarting API server...`;
     logger.info`Server bundle detected, starting API...`;
     try {
+      await gateway.releaseUpstreamPort();
       await apiProcessController.replace(() => {
         if (closing) {
           throw new Error("[evjs] API process startup was aborted.");

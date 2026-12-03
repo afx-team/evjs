@@ -7,13 +7,15 @@ import https from "node:https";
 import type { Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import {
-  reserveClientDevMiddlewareUpstreamPort,
+  holdDevLoopbackPort,
   resolveClientDevMiddlewareTlsCredentials,
 } from "./client-middleware-server.js";
 
 export interface DevServerGateway {
   readonly origin: string;
   readonly upstreamPort: number;
+  /** Release the initial upstream reservation immediately before starting the API child. */
+  releaseUpstreamPort(): Promise<void>;
   /** Rejects only for an unexpected public listener failure. */
   readonly failure: Promise<never>;
   /** Block admission, drain responses, then end any left after the grace period. */
@@ -103,6 +105,7 @@ export async function startDevServerGateway(
     "suspended";
   let unavailableReason: unknown;
   let upstreamPort = 0;
+  let releaseUpstreamPort: (() => Promise<void>) | undefined;
   let closePromise: Promise<void> | undefined;
   const pending = new Set<GatewayRequest>();
   const active = new Set<GatewayRequest>();
@@ -450,7 +453,7 @@ export async function startDevServerGateway(
         else resolve();
       });
       for (const socket of sockets) socket.destroy();
-    });
+    }).finally(() => releaseUpstreamPort?.());
     return closePromise;
   };
   const onAbort = () => {
@@ -464,9 +467,11 @@ export async function startDevServerGateway(
         resolve();
       });
     });
-    options.signal.addEventListener("abort", onAbort, { once: true });
     options.signal.throwIfAborted();
-    upstreamPort = await reserveClientDevMiddlewareUpstreamPort();
+    // The bundler probes for its own private listener before the API child binds.
+    ({ port: upstreamPort, release: releaseUpstreamPort } =
+      await holdDevLoopbackPort());
+    options.signal.addEventListener("abort", onAbort, { once: true });
     options.signal.throwIfAborted();
     const address = server.address();
     if (!address || typeof address === "string") {
@@ -475,6 +480,7 @@ export async function startDevServerGateway(
     return {
       origin: `${tls ? "https" : "http"}://localhost:${address.port}`,
       upstreamPort,
+      releaseUpstreamPort,
       failure,
       fail,
       close,
