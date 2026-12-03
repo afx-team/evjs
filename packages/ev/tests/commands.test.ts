@@ -3003,7 +3003,7 @@ describe("prepareFrameworkBuild", () => {
       serverEntry.match(/import \* as serverFunctionModule\d+ from/g),
     ).toHaveLength(2);
     expect(serverEntry).toContain(
-      "createApp({ middlewares, routes, serverFunctions });",
+      "createGeneratedApp({ middlewares, serverFunctions }, routes);",
     );
     expect(serverEntry).not.toContain("@evjs/ev/_internal/server/react");
     expect(serverEntry).not.toContain("registerServerReference");
@@ -3713,12 +3713,8 @@ describe("prepareFrameworkBuild", () => {
       "const middlewares = [...contributedMiddleware0Chain];",
     );
     expect(serverEntry).toContain(
-      ["const routeDefinition0 = {", "  GET: routeModule0.GET,", "};"].join(
-        "\n",
-      ),
+      '{ path: "/hello", allow: "GET, OPTIONS, HEAD", methods: { GET: routeModule0.GET } }',
     );
-    expect(serverEntry).not.toContain("routeDefinition0.GET =");
-    expect(serverEntry).toContain('createRoute("/hello", routeDefinition0)');
 
     await prepared.dispose();
   });

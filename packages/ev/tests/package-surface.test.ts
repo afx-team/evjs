@@ -330,6 +330,7 @@ const privateBuildToolsRuntimeExports = [
 
 const expectedServerSubpathExports = [
   ".",
+  "./_internal/generated-app",
   "./app",
   "./fetch",
   "./framework",

@@ -1,5 +1,27 @@
 import { staticRouteSegmentsEqual } from "./segment.js";
 
+/** Translate Hono's wildcard syntax without treating `$`-prefixed literals as parameters. */
+function toServerSpecificityPath(routePath: string): string {
+  return routePath
+    .split("/")
+    .map((segment) => {
+      if (segment === "*") return "$";
+      if (segment.startsWith("$")) return `%24${segment.slice(1)}`;
+      return segment;
+    })
+    .join("/");
+}
+
+export function compareServerRoutePathsBySpecificity(
+  left: string,
+  right: string,
+): number {
+  return compareRoutePathsBySpecificity(
+    toServerSpecificityPath(left),
+    toServerSpecificityPath(right),
+  );
+}
+
 /**
  * Compare canonical client or server route paths in registration order.
  *

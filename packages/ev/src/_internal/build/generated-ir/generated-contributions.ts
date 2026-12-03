@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { compareServerRoutePathsBySpecificity } from "@evjs/shared";
 import { assertStaticJsonValue } from "@evjs/shared/_internal/static-json";
 import type {
   ApplicationWrapperSlotPlanItem,
@@ -2176,7 +2177,7 @@ function createServerAppEntrySource(
     plan.server.renderers?.some((renderer) => renderer.phase !== "build");
 
   const imports = [
-    `import { createApp, createRoute, createServerFunctionRegistry, normalizeMiddleware } from "@evjs/ev/_internal/server";`,
+    `import { createGeneratedApp, createServerFunctionRegistry, normalizeMiddleware } from "@evjs/ev/_internal/server";`,
     ...(needsReactRendering
       ? [
           'import { createReactFrameworkServer } from "@evjs/ev/_internal/server/react";',
@@ -2222,35 +2223,29 @@ function createServerAppEntrySource(
         `const middleware${index}Chain = normalizeMiddleware(middleware${index}, ${JSON.stringify(`${middleware.module} default export`)}${middleware.scope === "global" ? ", { allowEmpty: true }" : ""});`,
     ),
   ];
-  const routeDefinitions = metadata.routes.flatMap((route, index) => {
-    const properties = [
-      ...(toMiddlewares(route.middlewares).length > 0
-        ? [
-            `middlewares: [${toMiddlewareReferences(
-              route.middlewares,
-              middlewareImportNames,
-            ).join(", ")}]`,
-          ]
-        : []),
-      ...toMethods(route).map((method) =>
-        route.handlerExports
-          ? `${method}: routeModule${index}[${JSON.stringify(route.handlerExports[method])}]`
-          : `${method}: routeModule${index}.${method}`,
-      ),
-    ];
-    if (properties.length === 0) {
-      return [`const routeDefinition${index} = {};`];
-    }
-    return [
-      `const routeDefinition${index} = {`,
-      ...properties.map((property) => `  ${property},`),
-      "};",
-    ];
+  // Keep authored import evaluation order; only registration order changes.
+  const orderedRoutes = metadata.routes
+    .map((route, index) => ({ route, index }))
+    .sort((a, b) =>
+      compareServerRoutePathsBySpecificity(a.route.path, b.route.path),
+    );
+  const routeEntries = orderedRoutes.map(({ route, index }) => {
+    const methods = toMethods(route);
+    const allowed = [...methods];
+    if (!methods.includes("OPTIONS")) allowed.push("OPTIONS");
+    if (methods.includes("GET") && !methods.includes("HEAD"))
+      allowed.push("HEAD");
+    const bindings = methods.map((method) =>
+      route.handlerExports
+        ? `${method}: routeModule${index}[${JSON.stringify(route.handlerExports[method])}]`
+        : `${method}: routeModule${index}.${method}`,
+    );
+    const chain = toMiddlewareReferences(
+      route.middlewares,
+      middlewareImportNames,
+    );
+    return `  { path: ${JSON.stringify(route.path)}, allow: ${JSON.stringify(allowed.join(", "))}, methods: { ${bindings.join(", ")} }${chain.length ? `, middlewares: [${chain.join(", ")}]` : ""} },`;
   });
-  const routeEntries = metadata.routes.map(
-    (route, index) =>
-      `createRoute(${JSON.stringify(route.path)}, routeDefinition${index})`,
-  );
   const middlewareReferences = [
     ...contributionMiddlewares.map(
       (middleware) => `...${middleware.importName}Chain`,
@@ -2286,7 +2281,6 @@ function createServerAppEntrySource(
     ...imports,
     "",
     ...middlewareDefinitions,
-    ...routeDefinitions,
     "",
     ...(needsReactRendering
       ? ["const framework = createReactFrameworkServer();"]
@@ -2294,8 +2288,10 @@ function createServerAppEntrySource(
     "const serverFunctions = createServerFunctionRegistry();",
     ...serverFunctionRegistrations,
     `const middlewares = [${middlewareReferences.join(", ")}];`,
-    `const routes = [${routeEntries.join(", ")}];`,
-    `const app = createApp({ middlewares, routes, serverFunctions${needsReactRendering ? ", ...(framework ? { framework } : {})" : ""} });`,
+    "const routes = [",
+    ...routeEntries,
+    "];",
+    `const app = createGeneratedApp({ middlewares, serverFunctions${needsReactRendering ? ", ...(framework ? { framework } : {})" : ""} }, routes);`,
     "export const fetch = app.fetch;",
     "export default { fetch };",
   ].join("\n");

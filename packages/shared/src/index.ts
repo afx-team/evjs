@@ -76,7 +76,10 @@ export {
   isReservedServerRouteParamName,
   serverRoutePathShapeFromPath,
 } from "./routing/server-route.js";
-export { compareRoutePathsBySpecificity } from "./routing/specificity.js";
+export {
+  compareRoutePathsBySpecificity,
+  compareServerRoutePathsBySpecificity,
+} from "./routing/specificity.js";
 export type {
   RscFlightClientPageUrlParamError,
   RscFlightClientPageUrlParamOptions,

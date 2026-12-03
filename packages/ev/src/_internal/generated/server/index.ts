@@ -10,4 +10,5 @@ export {
   createRoute,
   createServerFunctionRegistry,
 } from "@evjs/server";
+export { createGeneratedApp } from "@evjs/server/_internal/generated-app";
 export { normalizeMiddleware } from "@evjs/server/app";

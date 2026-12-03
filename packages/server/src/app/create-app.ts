@@ -7,7 +7,7 @@
 
 import {
   APPLICATION_JSON_CONTENT_TYPE,
-  compareRoutePathsBySpecificity,
+  compareServerRoutePathsBySpecificity,
   getFunctionEndpoint,
   getPathPatternValidationError,
   getRequestFnId,
@@ -39,7 +39,7 @@ import {
   getRequestPath,
 } from "../middleware/error-handler.js";
 import { assertMiddlewareArray } from "../middleware/middleware-chain.js";
-import { mountRoute } from "../routes/mount-route.js";
+import { type GeneratedApiRoute, mountRoute } from "../routes/mount-route.js";
 import type { RouteHandler } from "../routes/route-handler.js";
 import {
   createServerFunctionRegistry,
@@ -87,9 +87,39 @@ export interface CreateAppOptions {
  * @returns A runtime-agnostic Hono app instance.
  */
 export function createApp(options?: CreateAppOptions): Hono {
+  return assembleApp(options, (app) => {
+    // Preserve the caller's original index for diagnostics after sorting.
+    const ordered = (options?.routes ?? [])
+      .map((handler, routeIndex) => ({ handler, routeIndex }))
+      .sort((left, right) =>
+        compareServerRoutePathsBySpecificity(
+          left.handler.path,
+          right.handler.path,
+        ),
+      );
+    for (const { handler, routeIndex } of ordered)
+      mountRoute(app, handler, routeIndex);
+  });
+}
+
+/** Generated route identities, precedence and Allow headers were checked during planning. */
+export function createGeneratedApp(
+  options: Omit<CreateAppOptions, "routes">,
+  routes: GeneratedApiRoute[],
+): Hono {
+  return assembleApp(options, (app) => {
+    for (const [index, route] of routes.entries()) {
+      mountRoute(app, route, index, route.allow);
+    }
+  });
+}
+
+function assembleApp(
+  options: CreateAppOptions | undefined,
+  registerRoutes: (app: Hono) => void,
+): Hono {
   assertCreateAppOptions(options);
   const {
-    routes = [],
     middlewares = [],
     framework,
     serverFunctions = createServerFunctionRegistry(),
@@ -110,23 +140,8 @@ export function createApp(options?: CreateAppOptions): Hono {
     app.use(mw);
   }
 
-  // A more-specific path owns the request, including its 405 response. Keep
-  // each route's handlers and fallback together so a static route cannot fall
-  // through to a less-specific dynamic route for a method it does not expose.
-  // Preserve the caller's index for diagnostics after ordering the routes.
-  const orderedRoutes = routes
-    .map((handler, routeIndex) => ({ handler, routeIndex }))
-    .sort((left, right) =>
-      compareProgrammaticRoutePathsBySpecificity(
-        left.handler.path,
-        right.handler.path,
-      ),
-    );
-
-  // Mount route handlers (before server function endpoint for priority)
-  for (const { handler, routeIndex } of orderedRoutes) {
-    mountRoute(app, handler, routeIndex);
-  }
+  // API routes own the request, including 405s, before the server function endpoint.
+  registerRoutes(app);
 
   // Mount server function endpoint. Request size policy can move to
   // user/deployment middleware when an app needs a different limit.
@@ -561,28 +576,6 @@ function assertUniqueRoutePaths(routes: RouteHandler[]): void {
     }
     seenShapes.set(routeShape, { index, path: route.path });
   });
-}
-
-function compareProgrammaticRoutePathsBySpecificity(
-  leftPath: string,
-  rightPath: string,
-): number {
-  return compareRoutePathsBySpecificity(
-    toCanonicalSpecificityPath(leftPath),
-    toCanonicalSpecificityPath(rightPath),
-  );
-}
-
-/** Translate Hono's wildcard syntax without treating `$`-prefixed literals as parameters. */
-function toCanonicalSpecificityPath(routePath: string): string {
-  return routePath
-    .split("/")
-    .map((segment) => {
-      if (segment === "*") return "$";
-      if (segment.startsWith("$")) return `%24${segment.slice(1)}`;
-      return segment;
-    })
-    .join("/");
 }
 
 function joinPath(base: string, segment: string): string {

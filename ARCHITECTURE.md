@@ -121,6 +121,11 @@ Programmatic `createApp()`, client route trees, and server `createRoute()`
 declarations are runtime primitives; framework convention discovery does not
 scan them.
 
+Core orders generated API routes by specificity and emits their Allow headers
+when it prepares the server entry. The generated entry registers this table
+through the server runtime's internal generated-app entry. Handler exports and
+middleware are still evaluated and checked when the application loads.
+
 Core discovers the global middleware anchor, and generated entries validate
 its export before flattening the chain. The server runtime owns method
 composition and dispatch. Global and selected method middleware use one Hono
