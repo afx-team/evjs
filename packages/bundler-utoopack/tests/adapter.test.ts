@@ -291,7 +291,10 @@ async function startDevFixture(
   const initialAssets = ["root-old.js", "main.js"];
   utoopackMock.clientStats = clientStatsFor(initialAssets);
   await writeClientStats(cwd, initialAssets);
-  const config = await resolveProjectConfig(cwd, { routing: { mode: "spa" } });
+  const config = await resolveProjectConfig(cwd, {
+    dev: { port: await reserveClientDevMiddlewareUpstreamPort() },
+    routing: { mode: "spa" },
+  });
   const context = await createBuildContext(config, cwd);
   if (server) {
     const page = context.graph.pages.index;
