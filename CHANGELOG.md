@@ -6,6 +6,11 @@ All notable changes to evjs are documented here. Releases follow [Semantic Versi
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- Production builds of multi-page SPAs now load larger pages on demand by
+  default. Set `routing.lazyRoutes: false` to retain eager loading.
+
 ### Features
 
 - Add `ev analyze` to inspect production client and server bundle sizes and
@@ -15,6 +20,9 @@ All notable changes to evjs are documented here. Releases follow [Semantic Versi
   browser modules with runtime factory results while retaining server source.
 - Expose the generated application's frozen `apiRuntimeScope` so integration
   runtimes can use the same application and build identity as the API client.
+- Keep the browser URL stable when Utoopack replaces a development session.
+  Compatible client-rendered SPA route changes can also keep the compiler and
+  API process running.
 
 ### Dependencies
 

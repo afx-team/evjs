@@ -53,11 +53,20 @@ export function runUtoopackDevServer(
   serverOptions: ProjectServerOptions,
 ): Promise<Pick<DevServerHandle, "close">> {
   assertUtoopackModuleReferenceSupport(runtime, config);
-  return runtime.serve({ config }, projectPath, undefined, {
-    ...serverOptions,
-    handleSignals: false,
-    returnHandle: true,
-  });
+  return runtime
+    .serve({ config }, projectPath, undefined, {
+      ...serverOptions,
+      handleSignals: false,
+      returnHandle: true,
+    })
+    .then((handle) => {
+      if (typeof handle?.close !== "function") {
+        throw new Error(
+          "[evjs] @utoo/pack serve() did not return a closable development server. Check that the installed Pack supports returnHandle.",
+        );
+      }
+      return handle;
+    });
 }
 
 /** A failed first server compilation falls back to isolated Projects so the

@@ -99,6 +99,13 @@ describe("Utoopack runtime invocation", () => {
     });
   });
 
+  it("rejects a development server without a close handle", async () => {
+    const serve = vi.fn().mockResolvedValueOnce(undefined);
+    await expect(
+      runUtoopackDevServer({ serve }, config, PROJECT_PATH, { port: 3000 }),
+    ).rejects.toThrow("did not return a closable development server");
+  });
+
   it("selects a single mixed Project only with an explicit compatible publication API", async () => {
     const handle = { close: vi.fn(async () => {}) };
     const serve = vi.fn(async () => handle);
