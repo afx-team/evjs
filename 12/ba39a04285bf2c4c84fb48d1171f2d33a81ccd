@@ -1,0 +1,38 @@
+e2e/cases/dev-session.ts
+  s_b28cb6bbe1b3ac::t_bad411461b2f46 18-38,41-43,45-55,59-62,64-67,72-75,77-79,86-90
+  s_b28cb6bbe1b3ac::t_28e4ab16aa0ff4 1-17,39-40,44,56-58,63,68-71,76,80-85,91-94
+packages/ev/src/_internal/build/dev/client-session-reload.ts
+  s_b28cb6bbe1b3ac::t_bad411461b2f46 7-10
+  s_b28cb6bbe1b3ac::t_2edb8b7a350e51 1-6,11-79
+packages/ev/src/_internal/build/dev/client-middleware-server.ts
+  s_b28cb6bbe1b3ac::t_2edb8b7a350e51 14,52
+  s_b28cb6bbe1b3ac::t_5b1e7c814caf6d 111,124,146,248,254
+  s_b28cb6bbe1b3ac::t_bad411461b2f46 133-135
+  s_b28cb6bbe1b3ac::t_208a35ddc2e31a 132,156-157,250
+packages/ev/src/_internal/build/dev/session.ts
+  s_b28cb6bbe1b3ac::t_2edb8b7a350e51 1,40,148-150,158,347-350,376
+  s_b28cb6bbe1b3ac::t_bad411461b2f46 10-12,151-157
+  s_b28cb6bbe1b3ac::t_5f9deff1d85b2f 9
+docs/docs/dev.md
+  s_b28cb6bbe1b3ac::t_28e4ab16aa0ff4 153-155
+ARCHITECTURE.md
+  s_b28cb6bbe1b3ac::t_28e4ab16aa0ff4 269-271
+docs/i18n/zh-Hans/docusaurus-plugin-content-docs/current/dev.md
+  s_b28cb6bbe1b3ac::t_28e4ab16aa0ff4 132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "12ba39a04285bf2c4c84fb48d1171f2d33a81ccd",
+  "prompts": {},
+  "sessions": {
+    "s_b28cb6bbe1b3ac": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a37-0011-7703-b289-13a9c60cfa88",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}
