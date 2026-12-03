@@ -1,7 +1,9 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import type { BuildPlan, CoreGraph } from "@evjs/shared/manifest";
 import { getLogger } from "@logtape/logtape";
 import { execa } from "execa";
@@ -103,6 +105,7 @@ interface DevApiRuntimeState<TBundlerCfg> {
     | ReturnType<typeof createFrameworkRuntime>
     | undefined;
   readonly plan: BuildPlan;
+  readonly selfContainedApiEntry: boolean;
   readonly serverEntry: string | undefined;
 }
 
@@ -121,6 +124,11 @@ export async function startDevSession<TBundlerCfg>(
   let apiQueue: Promise<void> = Promise.resolve();
   let frameworkRuntime: ReturnType<typeof createFrameworkRuntime> | undefined;
   let serverEntry: string | undefined;
+  let selfContainedApiEntry = false;
+  let activeApiDigest: string | undefined;
+  let acceptedPageRuntime:
+    | ReturnType<typeof createFrameworkRuntime>
+    | undefined;
   let controller: BundlerDevController | undefined;
   let apiGateway: DevServerGateway | undefined;
   let releaseDistLock: DevRuntimeRelease | undefined;
@@ -208,6 +216,25 @@ export async function startDevSession<TBundlerCfg>(
       state.serverEntry,
     );
     if (!serverBundlePath || closing) return false;
+    const digest = state.selfContainedApiEntry
+      ? createHash("sha256")
+          .update(await readFile(serverBundlePath))
+          .digest("hex")
+      : undefined;
+    // Native can report both targets after recovering from a temporarily
+    // missing browser import. A verified one-file API already has this runtime.
+    if (
+      apiProcessController.process &&
+      digest &&
+      digest === activeApiDigest &&
+      acceptedPageRuntime &&
+      isDeepStrictEqual(acceptedPageRuntime, state.frameworkRuntime)
+    ) {
+      acceptedPageRuntime = undefined;
+      apiGateway?.resume();
+      return true;
+    }
+    acceptedPageRuntime = undefined;
 
     if (!apiGateway) {
       throw new Error("[evjs] The API development gateway is not running.");
@@ -233,6 +260,8 @@ export async function startDevSession<TBundlerCfg>(
         ...(canRefreshSpaPages
           ? [
               'process.on("message", message => { if (message?.type === "evjs-page-runtime") { globalThis.__EVJS_FRAMEWORK_RUNTIME__ = message.runtime; process.send({ type: "evjs-page-runtime-ready", id: message.id }); } });',
+              // The metadata channel must not keep a drained API child alive.
+              "process.channel?.unref();",
             ]
           : []),
         `const serverModule = await import(${JSON.stringify(pathToFileURL(serverBundlePath).href)});`,
@@ -277,6 +306,7 @@ export async function startDevSession<TBundlerCfg>(
       }, waitForApiReady);
       if (closing) return false;
       gateway.resume();
+      activeApiDigest = digest;
     } catch (error) {
       gateway.fail(error);
       throw error;
@@ -446,6 +476,7 @@ export async function startDevSession<TBundlerCfg>(
                   );
                 }
                 snapshot = next;
+                acceptedPageRuntime = linkedOutput.frameworkRuntime;
               }
             } catch (error) {
               sessionId = previousId;
@@ -467,6 +498,20 @@ export async function startDevSession<TBundlerCfg>(
             outputSnapshot.commit();
             frameworkRuntime = linkedOutput.frameworkRuntime;
             serverEntry = linkedOutput.output.server.entry;
+            const inventory = bundlerFacts.emittedFiles?.server;
+            selfContainedApiEntry = !!(
+              canRefreshSpaPages &&
+              serverEntry &&
+              !next.plan.resolve?.external &&
+              !next.plan.server.externals &&
+              inventory?.includes(serverEntry) &&
+              inventory.every(
+                (file) =>
+                  file === serverEntry ||
+                  file === "stats.json" ||
+                  file.endsWith(".map"),
+              )
+            );
             if (accepted && !closing)
               listener?.refreshDocument(sessionId, abortController.signal);
             accepted?.settle(!closing);
@@ -496,6 +541,7 @@ export async function startDevSession<TBundlerCfg>(
             config: snapshot.config,
             frameworkRuntime,
             plan: snapshot.plan,
+            selfContainedApiEntry,
             serverEntry,
           };
           const cycle = apiQueue.then(() => restartApiServer(state));
