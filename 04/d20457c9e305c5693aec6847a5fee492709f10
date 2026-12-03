@@ -1,0 +1,79 @@
+packages/bundler-utoopack/src/adapter/development/dev-worker.ts
+  s_b28cb6bbe1b3ac::t_4b1ffc2bbf8760 194-196
+  s_b28cb6bbe1b3ac::t_66178d2f728362 10,40,76,100,139-142,146-150,162-166,169,176-181,187-189,191,197,242,248
+  s_b28cb6bbe1b3ac::t_68d90e6b5ae90f 152,158
+  s_b28cb6bbe1b3ac::t_9cb5da36287b16 7,143-145,154,156-157,159,170-175,182-186,190,192-193
+  s_b28cb6bbe1b3ac::t_bae540ad17224f 167-168
+packages/bundler-utoopack/tests/adapter.test.ts
+  s_b28cb6bbe1b3ac::t_adf90a9819618b 28,342
+  s_b28cb6bbe1b3ac::t_9cb5da36287b16 48,69-72,95,297,315,331,337,345,932,1001,1009,1046
+  s_b28cb6bbe1b3ac::t_b72e90b2d068a3 782-784
+  s_b28cb6bbe1b3ac::t_cde01cc5626afe 755-770,772-773,777-779,789-791
+  s_bb5b06a2dacd3a::t_153c443d8c64c4 338-341,771,774-776,780-781,785-788,792-793
+packages/bundler-utoopack/tests/server-endpoint-watch.test.ts
+  s_b28cb6bbe1b3ac::t_b72e90b2d068a3 179-181
+  s_bb5b06a2dacd3a::t_4cfef3e2c9abb2 197
+packages/bundler-utoopack/src/adapter/development/dev-worker-client.ts
+  s_b28cb6bbe1b3ac::t_66178d2f728362 30,109,139,295,300,309
+packages/bundler-utoopack/tests/dev-worker-client.test.ts
+  s_b28cb6bbe1b3ac::t_adf90a9819618b 57,73,83,88
+  s_b28cb6bbe1b3ac::t_9cb5da36287b16 84-87,90-91,103-104
+packages/bundler-utoopack/tests/fixtures/dev-worker-client.mjs
+  s_b28cb6bbe1b3ac::t_9cb5da36287b16 92-103
+  s_b28cb6bbe1b3ac::t_adf90a9819618b 16,89
+packages/bundler-utoopack/tests/runtime.test.ts
+  s_b28cb6bbe1b3ac::t_9cb5da36287b16 12-15,103,107-115,118-135,139-149,151-156,158-167
+  s_b28cb6bbe1b3ac::t_ca627c55a40953 7,101-102,104-106,116-117,136-138,150,157,168-171
+ARCHITECTURE.md
+  s_b28cb6bbe1b3ac::t_ca627c55a40953 286-295
+packages/bundler-utoopack/src/adapter/execution/utoopack.ts
+  s_b28cb6bbe1b3ac::t_9cb5da36287b16 16-17,85-89
+  s_b28cb6bbe1b3ac::t_66178d2f728362 15,18-24,52,94
+  s_b28cb6bbe1b3ac::t_68d90e6b5ae90f 30,61-84,90-93
+packages/bundler-utoopack/src/adapter/adapter.ts
+  s_b28cb6bbe1b3ac::t_9cb5da36287b16 205-207,209-210,472-475,477-479,483,486-489,503,505
+  s_b28cb6bbe1b3ac::t_66178d2f728362 203-204,211,230,396,469-470,490
+  s_b28cb6bbe1b3ac::t_cde01cc5626afe 471,476,480-482,484-485,508
+  s_b28cb6bbe1b3ac::t_cc67c05cf7c3f2 208,491-493,502,504,506-507
+packages/bundler-utoopack/src/adapter/development/dev-worker-protocol.ts
+  s_b28cb6bbe1b3ac::t_66178d2f728362 8-9,11-12,16-17,29,41,57,60
+  s_b28cb6bbe1b3ac::t_d23510870ef8f0 10
+packages/bundler-utoopack/tests/fixtures/dev-worker-native-owner-harness.mjs
+  s_b28cb6bbe1b3ac::t_adf90a9819618b 121-122,177-178
+  s_b28cb6bbe1b3ac::t_ec8d0f57d1c602 105,166,193-194
+  s_b28cb6bbe1b3ac::t_9cb5da36287b16 123-125,127-137,139-142,181
+packages/bundler-utoopack/README.md
+  s_b28cb6bbe1b3ac::t_ca627c55a40953 26-31
+packages/bundler-utoopack/src/adapter/development/server-endpoint-watch.ts
+  s_b28cb6bbe1b3ac::t_082cd1a99a99fd 16,97,119,127,136-137,174
+packages/bundler-utoopack/src/adapter/development/server-project.ts
+  s_b28cb6bbe1b3ac::t_dc05c457538657 44
+packages/ev/src/_internal/build/bundler/contracts.ts
+  s_b28cb6bbe1b3ac::t_dc5ab229b040d4 226-227
+packages/ev/src/_internal/build/dev/session.ts
+  s_b28cb6bbe1b3ac::t_ff33bc13829aa6 386-388
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "04d20457c9e305c5693aec6847a5fee492709f10",
+  "prompts": {},
+  "sessions": {
+    "s_b28cb6bbe1b3ac": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a37-0011-7703-b289-13a9c60cfa88",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    },
+    "s_bb5b06a2dacd3a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a32-2033-7b91-86f7-727408e660ee",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}
