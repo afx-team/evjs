@@ -102,6 +102,7 @@ async function runSession(
   let releasePublication;
   let publicationBlocked = false;
   let clientPublished = false;
+  let serverPublished = false;
   let beginClientPublication;
   const clientPublication = new Promise((resolve) => {
     beginClientPublication = resolve;
@@ -155,6 +156,7 @@ async function runSession(
       publicationBlocked = blockPublication;
       beginPublication();
       if (blockPublication) await publicationGate;
+      serverPublished = true;
     },
     onServerError: rejectPublication,
     server: {
@@ -165,11 +167,11 @@ async function runSession(
     },
   });
   try {
-    if (blockClientPublication) {
-      await clientPublication;
+    if (blockClientPublication || blockPublication) {
+      await (blockClientPublication ? clientPublication : publication);
       await handle.close();
       await handle.done;
-      return;
+      return { port, publicationClosed: publicationBlocked };
     }
     const ready = await handle.ready;
     if (!clientPublished)
@@ -181,7 +183,8 @@ async function runSession(
     if (!stats.includes("entrypoints")) {
       throw new Error("Native owner did not write Utoopack entrypoint stats.");
     }
-    if (config.server) await publication;
+    if (config.server && !serverPublished)
+      throw new Error("Dev server reported ready before server publication.");
     await handle.close();
     await handle.done;
     await assertPortAvailable(ready.port);
