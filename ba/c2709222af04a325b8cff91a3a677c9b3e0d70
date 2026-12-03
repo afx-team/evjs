@@ -1,0 +1,24 @@
+packages/ev/src/_internal/build/generated-ir/generated-contributions.ts
+  s_b28cb6bbe1b3ac::t_e520a0bcd84153 2174-2176,2180,2184,2298
+  s_b28cb6bbe1b3ac::t_d7bc26e542bf61 2181-2183,2291-2293
+packages/ev/tests/commands.test.ts
+  s_b28cb6bbe1b3ac::t_d7bc26e542bf61 3608-3611,3634-3636
+  s_b28cb6bbe1b3ac::t_6b9b9629178c53 3006,3008,3605-3607,3612-3633,3637
+  s_b28cb6bbe1b3ac::t_b12e9b80bfb60f 3638-3639
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bac2709222af04a325b8cff91a3a677c9b3e0d70",
+  "prompts": {},
+  "sessions": {
+    "s_b28cb6bbe1b3ac": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a37-0011-7703-b289-13a9c60cfa88",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}
