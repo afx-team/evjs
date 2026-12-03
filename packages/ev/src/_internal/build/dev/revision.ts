@@ -48,6 +48,7 @@ export type DevDependencyKind = "opaque" | "semantic" | "topology";
 
 export interface DevDependencyCollector {
   add(file: string, kind: DevDependencyKind): void;
+  setRouteRoots(roots: readonly string[]): void;
 }
 
 export interface PrepareDevRevisionOptions<TBundlerCfg> {
@@ -93,6 +94,16 @@ export interface PreparedDevRevision<TBundlerCfg> {
     readonly server: number;
   };
   readonly semanticFingerprint: string;
+}
+
+export function resolveDevRouteRoots(
+  cwd: string,
+  pageRoot: string = CANONICAL_PAGE_ROUTE_ROOT,
+): [string, string] {
+  return [
+    path.resolve(cwd, pageRoot),
+    path.resolve(cwd, CANONICAL_SERVER_ROUTE_ROOT),
+  ];
 }
 
 /**
@@ -145,10 +156,12 @@ export async function prepareDevRevision<TBundlerCfg>(
     server: baseConfig.server.dev.port,
   };
 
-  const pageRoot = baseConfig.application
-    ? path.resolve(options.cwd, baseConfig.application.pageRoot)
-    : path.resolve(options.cwd, CANONICAL_PAGE_ROUTE_ROOT);
-  const serverRoot = path.resolve(options.cwd, CANONICAL_SERVER_ROUTE_ROOT);
+  const routeRoots = resolveDevRouteRoots(
+    options.cwd,
+    baseConfig.application?.pageRoot,
+  );
+  options.dependencies.setRouteRoots(routeRoots);
+  const [pageRoot, serverRoot] = routeRoots;
   addDependency(pageRoot, "topology");
   addDependency(serverRoot, "topology");
 

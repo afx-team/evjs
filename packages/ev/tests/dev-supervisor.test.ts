@@ -11,6 +11,7 @@ import type {
 } from "../src/_internal/build/bundler/contracts.js";
 import { type DevOptions, dev } from "../src/_internal/build/commands.js";
 import { reserveClientDevMiddlewareUpstreamPort } from "../src/_internal/build/dev/client-middleware-server.js";
+import * as devWatch from "../src/_internal/build/dev/watch.js";
 import type { Config } from "../src/config/index.js";
 import type { Plugin, PluginCliShortcut } from "../src/plugin/index.js";
 
@@ -1111,6 +1112,64 @@ describe("immutable dev supervisor", { timeout: 15_000 }, () => {
     ]);
     expect(controlled.maxActive).toBe(1);
     await stopDev(run);
+  });
+
+  it("prepares changes to the configured route roots immediately, including after a config reload", async () => {
+    const cwd = await createProject();
+    let pageRoot = "app/pages";
+    const nextRoot = "app/screens";
+    for (const root of [pageRoot, nextRoot]) {
+      await fs.mkdir(path.join(cwd, root), { recursive: true });
+      await fs.writeFile(
+        path.join(cwd, root, "page.tsx"),
+        "export default function Page() { return null; }",
+      );
+    }
+    const watch = vi.spyOn(devWatch, "watchFiles").mockReturnValue(() => {});
+    const controlled = createControlledBundler();
+    const configFile = path.join(cwd, "ev.config.js");
+    const run = dev(undefined, {
+      cwd,
+      bundler: controlled.adapter,
+      loadConfig: () => ({
+        application: { pageRoot, routes: [{ path: "/", page: "." }] },
+      }),
+    });
+    try {
+      await vi.waitFor(() => expect(controlled.starts).toHaveLength(1));
+      const immediate = vi.spyOn(globalThis, "setImmediate");
+      const timer = vi.spyOn(globalThis, "setTimeout");
+      function change(file: string) {
+        const call = watch.mock.lastCall;
+        if (!call || !("logicalTargets" in call[0])) {
+          throw new Error("Missing supervisor watcher plan");
+        }
+        const [plan, notify] = call;
+        expect(plan.logicalTargets).toContain(file);
+        immediate.mockClear();
+        timer.mockClear();
+        notify(file);
+      }
+      change(path.join(cwd, pageRoot));
+      expect(immediate).toHaveBeenCalledOnce();
+      expect(timer).not.toHaveBeenCalled();
+
+      pageRoot = nextRoot;
+      change(configFile);
+      expect(timer).toHaveBeenCalledOnce();
+      expect(immediate).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(controlled.starts).toHaveLength(2));
+
+      change(path.join(cwd, nextRoot));
+      expect(immediate).toHaveBeenCalledOnce();
+      change(path.join(cwd, nextRoot, "page.tsx"));
+      expect(timer).toHaveBeenCalledOnce();
+      expect(immediate).not.toHaveBeenCalled();
+      change(path.join(cwd, "src/apis"));
+      expect(immediate).toHaveBeenCalledOnce();
+    } finally {
+      await stopDev(run);
+    }
   });
 
   it("leaves ordinary Page implementation changes on the bundler HMR path", async () => {
