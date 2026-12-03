@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -904,15 +905,12 @@ describe("immutable dev supervisor", { timeout: 15_000 }, () => {
         dev: { clientMiddleware: false, spaPageChanges: true },
       },
     };
-    const [port, serverPort] = await Promise.all([
-      reserveClientDevMiddlewareUpstreamPort(),
-      reserveClientDevMiddlewareUpstreamPort(),
-    ]);
+    const port = randomInt(10_000, 30_000);
     const run = dev(
       {
         routing: { mode: "spa" },
         dev: { port },
-        server: { dev: { port: serverPort } },
+        server: { dev: { port: port + 1 } },
       },
       { cwd, bundler },
     );

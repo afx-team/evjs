@@ -1,9 +1,9 @@
 import { spawn } from "node:child_process";
+import { randomInt } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { reserveClientDevMiddlewareUpstreamPort } from "@evjs/ev/_internal/build";
 import { expect, test } from "@playwright/test";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -14,10 +14,10 @@ test("SPA page changes update the open tab and API runtime while HMR stays activ
   const cwd = await fs.mkdtemp(path.join(root, ".test-dev-spa-page-"));
   const home = path.join(cwd, "src/pages/page.tsx");
   const api = path.join(cwd, "src/apis/probe/api.ts");
-  const [clientPort, apiPort] = await Promise.all([
-    reserveClientDevMiddlewareUpstreamPort(),
-    reserveClientDevMiddlewareUpstreamPort(),
-  ]);
+  // The CLI reserves and scans its preferred ports. Keep them outside the
+  // ephemeral range used by concurrent browser connections.
+  const clientPort = randomInt(10_000, 30_000);
+  const apiPort = clientPort + 1;
   const writeConfig = (basepath?: string) =>
     fs.writeFile(
       path.join(cwd, "ev.config.ts"),
