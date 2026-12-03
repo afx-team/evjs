@@ -1,0 +1,425 @@
+packages/ev/src/_internal/build/generated-ir/generated-contributions.ts
+  s_b28cb6bbe1b3ac::t_e520a0bcd84153 2175-2177,2181,2185
+  s_b28cb6bbe1b3ac::t_d7bc26e542bf61 2182-2184,2285-2287
+  s_b28cb6bbe1b3ac::t_3f2d4035c43c03 6,2226
+  s_b28cb6bbe1b3ac::t_23f3301f2e53d1 2180,2232-2235,2238-2241,2246-2247,2291-2293
+  s_b28cb6bbe1b3ac::t_7472da9664463f 2227-2231,2236-2237,2242-2245
+  s_b28cb6bbe1b3ac::t_e55ec6e66d9682 2294
+packages/ev/tests/commands.test.ts
+  s_b28cb6bbe1b3ac::t_d7bc26e542bf61 3608-3611,3634-3636
+  s_b28cb6bbe1b3ac::t_6b9b9629178c53 3008,3605-3607,3612-3633,3637
+  s_b28cb6bbe1b3ac::t_b12e9b80bfb60f 3638-3639
+  s_b28cb6bbe1b3ac::t_23f3301f2e53d1 3716
+  s_b28cb6bbe1b3ac::t_e55ec6e66d9682 3006
+  s_b28cb6bbe1b3ac::t_77a32ec282b1ae 6427-6430
+  s_b28cb6bbe1b3ac::t_1b10f8907d42b0 6431
+packages/bundler-utoopack/src/adapter/execution/utoopack.ts
+  s_b28cb6bbe1b3ac::t_83f459dcb68ae3 5-10,13,33-37,54,56-60
+  s_b28cb6bbe1b3ac::t_9cb5da36287b16 16-17,86-90
+  s_b28cb6bbe1b3ac::t_66178d2f728362 15,18-21,23-25,53,95
+  s_b28cb6bbe1b3ac::t_68d90e6b5ae90f 31,62-85,91-94
+  s_b28cb6bbe1b3ac::t_c2cb37da180470 22,29
+packages/bundler-utoopack/README.md
+  s_b28cb6bbe1b3ac::t_83f459dcb68ae3 31
+  s_b28cb6bbe1b3ac::t_ca627c55a40953 25-29
+  s_b28cb6bbe1b3ac::t_5872b5cc3b734a 19-24,32
+packages/bundler-utoopack/src/adapter/development/dev-worker.ts
+  s_b28cb6bbe1b3ac::t_83f459dcb68ae3 37-39,78,144
+  s_b28cb6bbe1b3ac::t_66178d2f728362 10,63,87,130,142,163,169
+  s_b28cb6bbe1b3ac::t_1974da4aa53477 5-8,126-129,136-141
+  s_b28cb6bbe1b3ac::t_c2cb37da180470 3,23,123-125,132-135,156
+  s_fa231b4dd289d9::t_c7c75d8456c80f 131
+  s_b28cb6bbe1b3ac::t_035e12b21019a7 37-39
+  s_b28cb6bbe1b3ac::t_e83e3305a68f42 78,142,145
+packages/bundler-utoopack/tests/runtime.test.ts
+  s_b28cb6bbe1b3ac::t_83f459dcb68ae3 42,79-80
+  s_b28cb6bbe1b3ac::t_633048eab1b432 88-90,94-99
+  s_b28cb6bbe1b3ac::t_9cb5da36287b16 12-15,103,107-115,118-135,139-149,151-156,158-167
+  s_b28cb6bbe1b3ac::t_ca627c55a40953 7,101-102,104-106,116-117,136-138,150,157,168-171
+ARCHITECTURE.md
+  s_b28cb6bbe1b3ac::t_83f459dcb68ae3 329-330
+  s_b28cb6bbe1b3ac::t_f129e676d9158c 124-128
+  s_b28cb6bbe1b3ac::t_e5a2bfeed2e250 279-282,286-287
+  s_b28cb6bbe1b3ac::t_ca627c55a40953 314-321
+  s_b28cb6bbe1b3ac::t_28e4ab16aa0ff4 283-285
+  s_b28cb6bbe1b3ac::t_3892e736096780 265-268,274-277,345
+  s_b28cb6bbe1b3ac::t_5872b5cc3b734a 306-310
+  s_b28cb6bbe1b3ac::t_d766e6eb5b747c 311-313,326-327,333-334
+  s_b28cb6bbe1b3ac::t_0b33f088f1c943 269-273
+packages/ev/src/_internal/build/graph/types.ts
+  s_b28cb6bbe1b3ac::t_7c4dad03dab75b 24-25,29,58
+packages/ev/src/_internal/build/operations/analyze-and-materialize.ts
+  s_b28cb6bbe1b3ac::t_3d76e35af57287 91-93
+  s_b28cb6bbe1b3ac::t_7c4dad03dab75b 118
+e2e/cases/complex-routing.ts
+  s_b28cb6bbe1b3ac::t_bc06d1d842ac07 32-33
+  s_b28cb6bbe1b3ac::t_a6d049e364f8f6 3-7,31,34,36
+packages/ev/src/_internal/build/plan/types.ts
+  s_b28cb6bbe1b3ac::t_7c4dad03dab75b 46
+docs/docs/project-structure.md
+  s_b28cb6bbe1b3ac::t_864864ee37cabc 216
+  s_b28cb6bbe1b3ac::t_d83f58c2f0f1cc 217
+packages/ev/src/config/resolution.ts
+  s_b28cb6bbe1b3ac::t_864864ee37cabc 421-422
+  s_b28cb6bbe1b3ac::t_20b1116ceb1021 2028-2030
+  s_b28cb6bbe1b3ac::t_394d7e823fd392 703,1076-1095,1120
+  s_b28cb6bbe1b3ac::t_f340ce8b5c4008 1160,1162-1163
+  s_b28cb6bbe1b3ac::t_faaee9bba1bc5e 710-713
+docs/i18n/zh-Hans/docusaurus-plugin-content-docs/current/config.md
+  s_b28cb6bbe1b3ac::t_864864ee37cabc 51,59-60
+  s_b28cb6bbe1b3ac::t_91b344105389e4 61
+  s_b28cb6bbe1b3ac::t_e448693f725044 58
+e2e/fixtures.ts
+  s_b28cb6bbe1b3ac::t_bc06d1d842ac07 45-48
+packages/ev/src/_internal/build/analysis/page-module-exports.ts
+  s_b28cb6bbe1b3ac::t_20b1116ceb1021 68-72,84-86
+  s_b28cb6bbe1b3ac::t_7c4dad03dab75b 4,37,64
+  s_b28cb6bbe1b3ac::t_3d76e35af57287 97-98
+  s_b28cb6bbe1b3ac::t_557db510f4788a 36,53,76-78,80-83,95
+  s_b28cb6bbe1b3ac::t_8d24209607f6aa 110-113,119-122
+  s_b28cb6bbe1b3ac::t_968f2cb0677908 96,101-109,114-118,123-151
+  s_b28cb6bbe1b3ac::t_c0bfcd0d2ffac7 1
+packages/ev/src/_internal/build/plan/create-build-plan.ts
+  s_b28cb6bbe1b3ac::t_3d76e35af57287 505-511,642-644,661-663
+  s_b28cb6bbe1b3ac::t_7c4dad03dab75b 62,190,633,737,753-754
+  s_b28cb6bbe1b3ac::t_557db510f4788a 640-641
+docs/i18n/zh-Hans/docusaurus-plugin-content-docs/current/project-structure.md
+  s_b28cb6bbe1b3ac::t_864864ee37cabc 197
+packages/ev/tests/lazy-routes.test.ts
+  s_b28cb6bbe1b3ac::t_26f7c404b6f048 241,278
+  s_b28cb6bbe1b3ac::t_3d76e35af57287 260-265,268-271,273-277,279,287-289,371
+  s_b28cb6bbe1b3ac::t_a6d049e364f8f6 280-281,285-286
+  s_b28cb6bbe1b3ac::t_bc06d1d842ac07 234,236-240,242-247,282-284
+  s_b28cb6bbe1b3ac::t_f0a582a2d82812 51-54,132,191-193,195,201-216,224-229,232,312-315,369-370
+  s_b28cb6bbe1b3ac::t_087c7a316574f7 194,230-231,233,259,266-267,272,290-293
+  s_b28cb6bbe1b3ac::t_20b1116ceb1021 196-200,217-223
+  s_b28cb6bbe1b3ac::t_e448693f725044 235,248-254,257-258
+  s_b28cb6bbe1b3ac::t_8d24209607f6aa 255-256
+packages/ev/src/_internal/build/analysis/static-imports.ts
+  s_b28cb6bbe1b3ac::t_3d76e35af57287 109-115
+  s_b28cb6bbe1b3ac::t_7c4dad03dab75b 107-108,116-117
+packages/ev/src/_internal/build/graph/create-core-graph.ts
+  s_b28cb6bbe1b3ac::t_26f7c404b6f048 533
+  s_b28cb6bbe1b3ac::t_3d76e35af57287 301-315,531-532,534,552-560,562-564,568-571,605-606,607-609,637-640
+  s_b28cb6bbe1b3ac::t_751f4f871368e6 2,330,507-508,511,513-514,535,565-567,572-584,586-591,592,595-601,603-604,612,624-625,635-636,641,643,645
+  s_b28cb6bbe1b3ac::t_8d24209607f6aa 619-622,626-634,648-652,654-656,660-663,668-670
+  s_b28cb6bbe1b3ac::t_968f2cb0677908 515,561,585,593-594,602,610-611,613-618,623,653,657-659,664-667,671-676
+  s_b28cb6bbe1b3ac::t_f0972544c88620 677-678
+docs/docs/config.md
+  s_b28cb6bbe1b3ac::t_d83f58c2f0f1cc 74-76,78
+  s_b28cb6bbe1b3ac::t_864864ee37cabc 53,65-66,73,77
+  s_b28cb6bbe1b3ac::t_26f7c404b6f048 64
+  s_b28cb6bbe1b3ac::t_35324410b230d9 79
+  s_b28cb6bbe1b3ac::t_e448693f725044 67-72
+packages/server/src/app/create-app.ts
+  s_b28cb6bbe1b3ac::t_7472da9664463f 95-98,100-101
+  s_b28cb6bbe1b3ac::t_3f2d4035c43c03 10
+  s_b28cb6bbe1b3ac::t_6b2ec5e34e49d9 42,90-94,99,102-110,114-120,143-144
+  s_b28cb6bbe1b3ac::t_704a9e9eb456af 111-113
+packages/server/src/routes/mount-route.ts
+  s_b28cb6bbe1b3ac::t_7472da9664463f 9-13,38-40,49-55
+  s_b28cb6bbe1b3ac::t_6b2ec5e34e49d9 15-20,24,26,32-37,41,47-48,56,95-98,103
+  s_b28cb6bbe1b3ac::t_467e9773d0f74a 14
+packages/ev/src/_internal/generated/server/index.ts
+  s_b28cb6bbe1b3ac::t_704a9e9eb456af 13
+packages/shared/src/index.ts
+  s_b28cb6bbe1b3ac::t_7472da9664463f 79-82
+packages/server/package.json
+  s_b28cb6bbe1b3ac::t_704a9e9eb456af 58-62
+packages/server/src/app/generated.ts
+  s_b28cb6bbe1b3ac::t_704a9e9eb456af 1
+packages/ev/tests/server-middleware-runtime.test.ts
+  s_b28cb6bbe1b3ac::t_7472da9664463f 78-80,84-91
+  s_b28cb6bbe1b3ac::t_ea5380bceb71b2 67-77,81-83,92-93
+packages/shared/src/routing/specificity.ts
+  s_b28cb6bbe1b3ac::t_7472da9664463f 15-22
+  s_b28cb6bbe1b3ac::t_3f2d4035c43c03 3-14,23-24
+packages/ev/tests/package-surface.test.ts
+  s_b28cb6bbe1b3ac::t_f129e676d9158c 333
+  s_b28cb6bbe1b3ac::t_fa94e14c59d715 1123
+docs/i18n/zh-Hans/docusaurus-plugin-content-docs/current/dev.md
+  s_b28cb6bbe1b3ac::t_e5a2bfeed2e250 133
+  s_b28cb6bbe1b3ac::t_6eb3bb642d30ac 132
+packages/ev/src/_internal/build/bundler/contracts.ts
+  s_b28cb6bbe1b3ac::t_9c8b4a7bb78c7d 11-14,215-216,286-289
+  s_b28cb6bbe1b3ac::t_dc5ab229b040d4 237-238
+  s_b28cb6bbe1b3ac::t_93bde0cae7b78c 263-264
+  s_b28cb6bbe1b3ac::t_faaee9bba1bc5e 230-233
+  s_b28cb6bbe1b3ac::t_b041e7bcf87785 230-233
+  s_b28cb6bbe1b3ac::t_a65349e60e07f7 235-236
+  s_b28cb6bbe1b3ac::t_0daa3d87a693d9 235-236
+  s_b28cb6bbe1b3ac::t_d3b57c40362579 217-218
+docs/docs/dev.md
+  s_b28cb6bbe1b3ac::t_e5a2bfeed2e250 161
+  s_b28cb6bbe1b3ac::t_28e4ab16aa0ff4 158-160
+  s_b28cb6bbe1b3ac::t_3892e736096780 151,155-157
+  s_b28cb6bbe1b3ac::t_6eb3bb642d30ac 152-154
+packages/ev/src/_internal/build/dev/supervisor.ts
+  s_b28cb6bbe1b3ac::t_9c8b4a7bb78c7d 4,22-27,108-109,409,423,435-439,444-451,454,681-684
+  s_b28cb6bbe1b3ac::t_87f833612d4817 424-434,440-443
+  s_b28cb6bbe1b3ac::t_21c7099b4c7658 685
+  s_b28cb6bbe1b3ac::t_9721ad463e8ae9 3,117,119,218-220,224,308,321-322,324,563-571,657,659
+  s_b28cb6bbe1b3ac::t_16d8ab8ec86987 118,309-320,658
+  s_b28cb6bbe1b3ac::t_d96ee8f7a88014 41,81,124,127,600,620-623
+  s_b28cb6bbe1b3ac::t_d77f58c2ffee37 3,117-119,218-220,224,308-322,324,563-571,657-659
+  s_b28cb6bbe1b3ac::t_faaee9bba1bc5e 601-619
+packages/bundler-utoopack/src/adapter/adapter.ts
+  s_b28cb6bbe1b3ac::t_6a1ddb86dbd7c9 103-105,223,251-252,292-301,305-306,315,483
+  s_b28cb6bbe1b3ac::t_87f833612d4817 221-222,302-304,418-421,467-468
+  s_b28cb6bbe1b3ac::t_9cb5da36287b16 237-239,241-242,517-520,522-524,528,531-533,535,549,551
+  s_b28cb6bbe1b3ac::t_66178d2f728362 235-236,243,262,440,514-515,536
+  s_b28cb6bbe1b3ac::t_cde01cc5626afe 516,521,525-527,529-530,554
+  s_b28cb6bbe1b3ac::t_cc67c05cf7c3f2 240,537-539,548,550,552-553
+  s_b28cb6bbe1b3ac::t_93bde0cae7b78c 114,575,596,601
+  s_b28cb6bbe1b3ac::t_99334da5b85f89 534,596,601
+  s_b28cb6bbe1b3ac::t_5872b5cc3b734a 259,288-289,332,437,447,458,497
+  s_b28cb6bbe1b3ac::t_51a4c9868a52f5 38-39,232
+  s_b28cb6bbe1b3ac::t_a65349e60e07f7 610
+  s_b28cb6bbe1b3ac::t_0daa3d87a693d9 610
+  s_b28cb6bbe1b3ac::t_def9c4412faee4 171-175,195-198,203-210
+  s_b28cb6bbe1b3ac::t_a0f481a4d13095 193-194,199-202,211-220
+packages/ev/tests/client-dev-middleware-server.test.ts
+  s_b28cb6bbe1b3ac::t_43e43aa94a4249 160,163,188-189
+  s_b28cb6bbe1b3ac::t_87f833612d4817 140-143
+packages/ev/src/_internal/build/dev/session.ts
+  s_b28cb6bbe1b3ac::t_9c8b4a7bb78c7d 41
+  s_b28cb6bbe1b3ac::t_ff33bc13829aa6 568-570
+  s_b28cb6bbe1b3ac::t_2edb8b7a350e51 42,194,196,204,430-433,480
+  s_b28cb6bbe1b3ac::t_bad411461b2f46 12-14,197-203
+  s_b28cb6bbe1b3ac::t_5f9deff1d85b2f 11
+  s_b28cb6bbe1b3ac::t_d96ee8f7a88014 43,89,94-98,118,340,439,446,459,462,476-478,574,576,597,599,604-606,617-629,658-673,683,697-700,705
+  s_b28cb6bbe1b3ac::t_5e185678409e7d 141-143,147-149,308
+  s_b28cb6bbe1b3ac::t_6dd251bf6c0ce2 458,489-491,507-509,512,524-525,547,603,607-610
+  s_b28cb6bbe1b3ac::t_1abfa9ee6691c5 706-707
+  s_b28cb6bbe1b3ac::t_cc0358a4fc8a1d 195,471-472,511
+  s_b28cb6bbe1b3ac::t_fa94e14c59d715 113-114
+  s_b28cb6bbe1b3ac::t_17deccf95b84f9 443,513-518,563
+  s_b28cb6bbe1b3ac::t_faaee9bba1bc5e 58-61,77-80,151-162,274-276,279-280,447-457,468-470,492-497,545-546,558-560,600-602,611-616,674-682,684-696,701-704
+  s_b28cb6bbe1b3ac::t_c6a4351a68b5e7 108,227-230,234,237-238,240,242,533-534,538-543,577
+  s_b28cb6bbe1b3ac::t_a390593533f125 277-278
+  s_b28cb6bbe1b3ac::t_26af47c2354d8d 1-2,6,127-128,231-233,243-244,323,531-532,535-537,544
+  s_b28cb6bbe1b3ac::t_6df914e2e6b68a 134
+  s_b28cb6bbe1b3ac::t_e83fbe8c20ba15 129,235-236,239,241,245,498,502
+  s_b28cb6bbe1b3ac::t_9877be1983084d 130-133,499-501,503-506
+  s_b28cb6bbe1b3ac::t_a65349e60e07f7 218,254-259,281,571,580
+  s_b28cb6bbe1b3ac::t_0daa3d87a693d9 218,254-259,281,571,580
+  s_b28cb6bbe1b3ac::t_def9c4412faee4 484-486
+  s_b28cb6bbe1b3ac::t_d3b57c40362579 150,467,528
+  s_b28cb6bbe1b3ac::t_e8b87453f35522 144-146,429,483,487,598
+packages/ev/tests/dev-supervisor.test.ts
+  s_b28cb6bbe1b3ac::t_43e43aa94a4249 169-171,179-185,191-201,218,232-234,238-243
+  s_b28cb6bbe1b3ac::t_b50c6589c1f997 203-204,211,213-214
+  s_b28cb6bbe1b3ac::t_87f833612d4817 186-190,205-210,216-217,235-237
+  s_b28cb6bbe1b3ac::t_394d7e823fd392 202
+  s_b28cb6bbe1b3ac::t_5e185678409e7d 898-902,907,917-923,929,936-937,944,949-952,958,961,966-971
+  s_b28cb6bbe1b3ac::t_faaee9bba1bc5e 903-906,924-928,930-933,938-943,945-948,954-957,962-965
+  s_b28cb6bbe1b3ac::t_8769e99c1307de 219-220,227-228
+  s_b28cb6bbe1b3ac::t_6f49c8baaf9612 221-226,229-231
+  s_b28cb6bbe1b3ac::t_5a1d06f6e5bfa9 219-231
+  s_b28cb6bbe1b3ac::t_c0611310c59df5 13,909,915-916
+  s_b28cb6bbe1b3ac::t_8c0f618afc6539 910-912,914
+  s_b28cb6bbe1b3ac::t_2048ced0d6d7d6 13,172-178,212,215
+  s_b28cb6bbe1b3ac::t_8ebe513862f7cc 934-935,953,959-960
+  s_b28cb6bbe1b3ac::t_cff4600cb21857 1,913
+  s_b28cb6bbe1b3ac::t_350263b6147cba 908
+packages/ev/src/_internal/build/dev/client-middleware-server.ts
+  s_b28cb6bbe1b3ac::t_87f833612d4817 52-54,154-156,160,172-175,184-186,252-254
+  s_b28cb6bbe1b3ac::t_8513257ecb3652 56-58,60-61,116-127,129,131-132,151-152,162-163,166,178,183,187-188,192,232,242-245,250-251,255-259,261,263-265,267-271,351-353
+  s_b28cb6bbe1b3ac::t_43e43aa94a4249 167-171,176-177,397
+  s_b28cb6bbe1b3ac::t_2edb8b7a350e51 55
+  s_b28cb6bbe1b3ac::t_5b1e7c814caf6d 115,128,150,260,266
+  s_b28cb6bbe1b3ac::t_bad411461b2f46 137-139
+  s_b28cb6bbe1b3ac::t_208a35ddc2e31a 136,164-165,262
+  s_b28cb6bbe1b3ac::t_cc0358a4fc8a1d 59,246,249
+  s_b28cb6bbe1b3ac::t_faaee9bba1bc5e 247-248
+  s_b28cb6bbe1b3ac::t_8769e99c1307de 153,157-159
+  s_b28cb6bbe1b3ac::t_8a3872a1f59fb7 14-17,161
+  s_b28cb6bbe1b3ac::t_5a1d06f6e5bfa9 14-17,153,157-159,161
+packages/bundler-utoopack/tests/adapter.test.ts
+  s_b28cb6bbe1b3ac::t_adf90a9819618b 28,348
+  s_b28cb6bbe1b3ac::t_9cb5da36287b16 48,69-72,95,301,319,337,343,351,940,1017,1054
+  s_b28cb6bbe1b3ac::t_b72e90b2d068a3 790-792
+  s_b28cb6bbe1b3ac::t_cde01cc5626afe 762-777,780-781,785-787,797-799
+  s_bb5b06a2dacd3a::t_153c443d8c64c4 344,346-347,779,782-784,788-789,793-796,800-801
+  s_b28cb6bbe1b3ac::t_b041e7bcf87785 299,323,335,778
+  s_b28cb6bbe1b3ac::t_6293a97770d3a3 46-47,109,209-210,341,345,349,395-396,908,938,954,1009,1151-1152,1162,1193
+  s_b28cb6bbe1b3ac::t_8ffc4c707e6f70 283-286
+  s_b28cb6bbe1b3ac::t_a65349e60e07f7 689
+  s_b28cb6bbe1b3ac::t_0daa3d87a693d9 689
+packages/bundler-utoopack/tests/server-endpoint-watch.test.ts
+  s_b28cb6bbe1b3ac::t_b72e90b2d068a3 179-181
+  s_bb5b06a2dacd3a::t_4cfef3e2c9abb2 197
+packages/bundler-utoopack/src/adapter/development/dev-worker-client.ts
+  s_b28cb6bbe1b3ac::t_66178d2f728362 30,109,139,295,300,309
+  s_b28cb6bbe1b3ac::t_d766e6eb5b747c 594,596
+  s_b28cb6bbe1b3ac::t_5872b5cc3b734a 48-49,67,71-73,91,196,487,491
+packages/bundler-utoopack/tests/dev-worker-client.test.ts
+  s_b28cb6bbe1b3ac::t_adf90a9819618b 57,73,83,88
+  s_b28cb6bbe1b3ac::t_9cb5da36287b16 84-87,90-91,103-104
+packages/bundler-utoopack/tests/fixtures/dev-worker-client.mjs
+  s_b28cb6bbe1b3ac::t_9cb5da36287b16 92-103
+  s_b28cb6bbe1b3ac::t_adf90a9819618b 16,89
+packages/bundler-utoopack/src/adapter/development/dev-worker-protocol.ts
+  s_b28cb6bbe1b3ac::t_66178d2f728362 8-9,11-12,16-17,29,41,57,60
+  s_b28cb6bbe1b3ac::t_d23510870ef8f0 10
+packages/bundler-utoopack/tests/fixtures/dev-worker-native-owner-harness.mjs
+  s_b28cb6bbe1b3ac::t_adf90a9819618b 124-125,180-181
+  s_b28cb6bbe1b3ac::t_ec8d0f57d1c602 108,169,196-197
+  s_b28cb6bbe1b3ac::t_9cb5da36287b16 126-128,130-140,142-145,184
+  s_b28cb6bbe1b3ac::t_cb44e1d9a0c8ee 13
+  s_b28cb6bbe1b3ac::t_f07a70c24df2df 12,121
+  s_b28cb6bbe1b3ac::t_51a4c9868a52f5 14
+  s_b28cb6bbe1b3ac::t_3fd7d814584817 6
+  s_b28cb6bbe1b3ac::t_e93dbfe072a2fb 169,180-181,184,196-197
+  s_b28cb6bbe1b3ac::t_2d684adb582056 108
+packages/bundler-utoopack/src/adapter/development/server-endpoint-watch.ts
+  s_b28cb6bbe1b3ac::t_082cd1a99a99fd 16,97,119,127,136-137,174
+packages/bundler-utoopack/src/adapter/development/server-project.ts
+  s_b28cb6bbe1b3ac::t_dc05c457538657 44
+packages/ev/src/_internal/build/dev/watch.ts
+  s_b28cb6bbe1b3ac::t_24e02ae9cbdc31 884-887
+  s_b28cb6bbe1b3ac::t_9721ad463e8ae9 141-142,163,882,953-956,977-980,989
+  s_b28cb6bbe1b3ac::t_d77f58c2ffee37 141-142,163,882,884-887,953-956,977-980,989
+e2e/cases/dev-session.ts
+  s_b28cb6bbe1b3ac::t_bad411461b2f46 19-26,31-32,34-43,46-48,50-60,67-70,72,75,91-94,96-98,105-109
+  s_b28cb6bbe1b3ac::t_28e4ab16aa0ff4 1-5,7-18,44-45,49,61-62,76,85-86,90,95,99-104,110-113
+  s_b28cb6bbe1b3ac::t_acd9a87a44555f 63-65,77-84
+  s_b28cb6bbe1b3ac::t_bf1f5975f243bb 63-65,77-78
+  s_b28cb6bbe1b3ac::t_05f6bda1b7e4a0 66,71,73-74
+  s_b28cb6bbe1b3ac::t_743145783047b6 87-89
+  s_b28cb6bbe1b3ac::t_106d6122318fa8 79-84
+  s_b28cb6bbe1b3ac::t_5a1d06f6e5bfa9 66,71,73-74,87-89
+  s_b28cb6bbe1b3ac::t_f4e1453688b9ca 11
+  s_b28cb6bbe1b3ac::t_5b87f935037c0b 11
+  s_b28cb6bbe1b3ac::t_43cb80e2d42a65 66,71,73-74,87-89
+  s_b28cb6bbe1b3ac::t_2048ced0d6d7d6 6,27-30,33
+packages/ev/src/_internal/build/dev/client-session-reload.ts
+  s_b28cb6bbe1b3ac::t_bad411461b2f46 9-12
+  s_b28cb6bbe1b3ac::t_2edb8b7a350e51 1-5,8,13-52,61-89
+  s_b28cb6bbe1b3ac::t_6f49c8baaf9612 6-7
+  s_b28cb6bbe1b3ac::t_8769e99c1307de 53-57,59-60
+  s_b28cb6bbe1b3ac::t_e4cd8a9ddcdc27 58
+  s_b28cb6bbe1b3ac::t_5a1d06f6e5bfa9 6-7,53-60
+packages/ev/src/_internal/build/output/html/framework-html-document.ts
+  s_b28cb6bbe1b3ac::t_f4fc229534f05d 31,34-35
+  s_b28cb6bbe1b3ac::t_aa406ad2498b93 71
+  s_b28cb6bbe1b3ac::t_156e8617edaf9e 9,16,21-23,30,32-33,36-39,46,77,174
+  s_b28cb6bbe1b3ac::t_77a32ec282b1ae 69-70
+  s_b28cb6bbe1b3ac::t_e7910697ff8465 4-7,25-29
+  s_b28cb6bbe1b3ac::t_0bcc4b7a070a5a 17-20,24,67-68
+packages/client/src/rsc/react.ts
+  s_b28cb6bbe1b3ac::t_1b10f8907d42b0 79-82,200-209
+packages/client/src/framework/page/react-page.ts
+  s_b28cb6bbe1b3ac::t_aa406ad2498b93 53,64,69-80
+  s_b28cb6bbe1b3ac::t_1b10f8907d42b0 7,57
+packages/client/tests/react-runtime.test.ts
+  s_b28cb6bbe1b3ac::t_1b10f8907d42b0 3,59-65,72,75-79,81-86,101-104
+  s_b28cb6bbe1b3ac::t_77a32ec282b1ae 73-74,87-91,94-99
+  s_b28cb6bbe1b3ac::t_b8fc315497c833 66-71,80,92-93,100
+  s_b28cb6bbe1b3ac::t_5b6ab83fee99df 105
+packages/ev/tests/config-route.test.ts
+  s_b28cb6bbe1b3ac::t_e7910697ff8465 14-17
+  s_b28cb6bbe1b3ac::t_156e8617edaf9e 772,812,837
+packages/ev/src/_internal/build/output/html/server-document-shell.ts
+  s_b28cb6bbe1b3ac::t_0bcc4b7a070a5a 52
+  s_b28cb6bbe1b3ac::t_156e8617edaf9e 15
+packages/ev/src/_internal/build/output/framework-output.ts
+  s_b28cb6bbe1b3ac::t_0bcc4b7a070a5a 665,723
+  s_b28cb6bbe1b3ac::t_156e8617edaf9e 35,606
+  s_b28cb6bbe1b3ac::t_e7910697ff8465 37-39
+  s_b28cb6bbe1b3ac::t_e8b87453f35522 709,765,1000-1001,1097
+packages/ev/tests/framework-runtime.test.ts
+  s_b28cb6bbe1b3ac::t_4913436d8f8395 15-17
+  s_b28cb6bbe1b3ac::t_f4fc229534f05d 9,12-14,18-22
+packages/ev/src/_internal/build/dev/revision.ts
+  s_b28cb6bbe1b3ac::t_484164535f0d19 88,280,293,321,345
+  s_b28cb6bbe1b3ac::t_faaee9bba1bc5e 267-273
+packages/ev/src/_internal/build/dev/server-gateway.ts
+  s_b28cb6bbe1b3ac::t_6dd251bf6c0ce2 21-22,481-489
+  s_b28cb6bbe1b3ac::t_faaee9bba1bc5e 102-103
+  s_b28cb6bbe1b3ac::t_1cd7726bcdccd0 516
+packages/ev/src/_internal/build/dev/spa-pages.ts
+  s_b28cb6bbe1b3ac::t_93bde0cae7b78c 1-49,59-61,67-69,95-100,109-119,125-128
+  s_b28cb6bbe1b3ac::t_484164535f0d19 50
+  s_b28cb6bbe1b3ac::t_faaee9bba1bc5e 51-58,62-66,70-94,101-108,120-124
+CONTRIBUTING.md
+  s_b28cb6bbe1b3ac::t_4697a9ab6734ee 186-190
+packages/bundler-utoopack/tests/embedded-dev-session.test.ts
+  s_b28cb6bbe1b3ac::t_a627ef3ced1dda 1-14,26-30,36-48,51,62,70,74-84,89-95
+  s_b28cb6bbe1b3ac::t_91ff698d397b64 21-25
+  s_b28cb6bbe1b3ac::t_cb44e1d9a0c8ee 15-20,31-35,49-50,52-61,63-69,71-73,85-88
+  s_b28cb6bbe1b3ac::t_d766e6eb5b747c 96-111
+packages/bundler-utoopack/src/adapter/development/embedded-dev-session.ts
+  s_b28cb6bbe1b3ac::t_e41ec98d2a928a 1-3,19-26,29-36,39-42,47-51,55-57,66-67,72-73,77,87,89-90,106,110-112,116-127,129-130,135-141,166-169,173-178,183-185,188-195
+  s_b28cb6bbe1b3ac::t_d766e6eb5b747c 9-12
+  s_b28cb6bbe1b3ac::t_837390617cb6e8 162
+  s_b28cb6bbe1b3ac::t_c893bb57e522ab 18,27-28,78-86,88,91-93,98-100,108-109,128,142,182
+  s_b28cb6bbe1b3ac::t_1974da4aa53477 4-8,13-17,37-38,43-46,52-53,58-65,68-71,74-76,94-97,102-104,113-115,131-134,143-161,163-165,170-172,186-187
+  s_b28cb6bbe1b3ac::t_5872b5cc3b734a 54,105,107
+  s_b28cb6bbe1b3ac::t_a80ba15a348a6a 179-181
+  s_b28cb6bbe1b3ac::t_ecbb850d936884 101
+packages/bundler-utoopack/src/adapter/development/dev-projects.ts
+  s_b28cb6bbe1b3ac::t_1974da4aa53477 3-11,13-16,52-76,78,80-85,88-91,119-127
+  s_b28cb6bbe1b3ac::t_c2cb37da180470 1,12,17-51,77,79,86-87,92-118,128
+  s_fa231b4dd289d9::t_a6f90309111a29 2
+packages/bundler-utoopack/src/adapter/development/dev-worker-scheduler.ts
+  s_b28cb6bbe1b3ac::t_d766e6eb5b747c 48
+packages/bundler-utoopack/tests/dev-worker-native-session.test.ts
+  s_b28cb6bbe1b3ac::t_f07a70c24df2df 9,56,83,89-90
+  s_b28cb6bbe1b3ac::t_cb44e1d9a0c8ee 32-34
+packages/bundler-utoopack/src/adapter/development/dev-session.ts
+  s_b28cb6bbe1b3ac::t_3fd7d814584817 6-9
+  s_b28cb6bbe1b3ac::t_51a4c9868a52f5 1-5,10-17
+packages/bundler-webpack/tests/adapter.test.ts
+  s_b28cb6bbe1b3ac::t_5e92945015c707 384,401,410,2765,2771,2785-2786,2788,2796,2843,2849,2876-2877,3047,3053,3100
+packages/ev/tests/dev-server-gateway.test.ts
+  s_b28cb6bbe1b3ac::t_ee5e964f6a84b8 45-57
+packages/ev/tests/commands-api-restart.test.ts
+  s_b28cb6bbe1b3ac::t_84c542673c861b 216,230,234,242-243,264-267
+  s_b28cb6bbe1b3ac::t_c64400b04b18b8 276-278
+  s_b28cb6bbe1b3ac::t_0daa3d87a693d9 216,230,234,242-243,264-267,276-278
+e2e/cases/dev-spa-page-topology.ts
+  s_b28cb6bbe1b3ac::t_0c3eb7bdea34e0 14,21-29,46,126
+  s_b28cb6bbe1b3ac::t_dac1fcb28386d4 1,3-6,7-13,15-16,30-45,47-125,127-145
+  s_b28cb6bbe1b3ac::t_cff4600cb21857 2,17-20
+packages/bundler-utoopack/tests/create-config.test.ts
+  s_b28cb6bbe1b3ac::t_def9c4412faee4 17-20,771-774
+  s_b28cb6bbe1b3ac::t_8ebe513862f7cc 762-770,775-777
+  s_b28cb6bbe1b3ac::t_dd33d4b6fe08f7 778
+packages/bundler-utoopack/src/adapter/config/create-config.ts
+  s_b28cb6bbe1b3ac::t_071ceb097177c3 97-101
+  s_b28cb6bbe1b3ac::t_a0f481a4d13095 91-92,96,102,105-106
+  s_b28cb6bbe1b3ac::t_def9c4412faee4 93-95,103-104
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fcfcba5ca01e8be56322f5b2425aa6b7954edaee",
+  "prompts": {},
+  "sessions": {
+    "s_b28cb6bbe1b3ac": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a37-0011-7703-b289-13a9c60cfa88",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    },
+    "s_bb5b06a2dacd3a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a32-2033-7b91-86f7-727408e660ee",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    },
+    "s_fa231b4dd289d9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a3a-77d8-7170-ad99-f256998622e9",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}
