@@ -149,8 +149,9 @@ certificate's subject alternative names.
   of changes.
 
 With Utoopack, adding, moving, or removing a client-rendered SPA page can keep
-the running compiler and API process. This applies to projects without plugins
-or server functions when the server routes and compiler settings stay the same.
+the running compiler and API process. This applies to projects that use a single
+`index.html` shell and no plugins, custom dev proxy rules, or server functions,
+provided the server routes and compiler settings stay the same.
 Visible pages reload after the new route table is ready in the browser build
 and API process. Other semantic changes keep the browser
 address while the development session restarts. Requests during that switch

@@ -933,6 +933,8 @@ describe("immutable dev supervisor", { timeout: 15_000 }, () => {
         isRebuild: false,
         clientOutputLocked: true,
       });
+      const originalDocument = context.getSpaDocument?.();
+      expect(originalDocument?.toString()).toBe(await html());
       const dir = path.join(cwd, "src/pages/extra");
       await fs.mkdir(dir);
       await fs.writeFile(
@@ -950,11 +952,14 @@ describe("immutable dev supervisor", { timeout: 15_000 }, () => {
       await fs.writeFile(entry, await source());
       await context.callbacks.onBuildFacts(facts, { isRebuild: true });
       expect(await html()).not.toContain('"/extra"');
+      expect(context.getSpaDocument?.()?.toString()).not.toContain('"/extra"');
       await context.callbacks.onBuildFacts(facts, {
         isRebuild: true,
         clientOutputLocked: true,
       });
       expect(await html()).toContain('"/extra"');
+      expect(context.getSpaDocument?.()?.toString()).toBe(await html());
+      expect(originalDocument?.toString()).not.toContain('"/extra"');
       expect(controlled.starts).toHaveLength(1);
       await fs.writeFile(
         path.join(dir, "page.config.ts"),

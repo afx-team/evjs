@@ -141,9 +141,13 @@ export async function startDevSession<TBundlerCfg>(
   const canRefreshSpaPages =
     options.bundler.capabilities.dev?.spaPageChanges === true &&
     options.config.routing?.mode === "spa" &&
+    options.config.dev.proxy.length === 0 &&
+    options.plan.html.length === 1 &&
+    options.plan.html[0]?.fileName === "index.html" &&
     options.config.plugins.length === 0 &&
     options.graph.serverFunctions.length === 0 &&
     Object.values(options.graph.pages).every((page) => page.render === "csr");
+  let spaDocument: Buffer | undefined;
   let snapshot: Pick<
     StartDevSessionOptions<TBundlerCfg>,
     "graph" | "plan" | "config"
@@ -415,6 +419,7 @@ export async function startDevSession<TBundlerCfg>(
       plan: options.plan,
       signal: abortController.signal,
       clientMiddlewares,
+      getSpaDocument: canRefreshSpaPages ? () => spaDocument : undefined,
       clientListener: listener && {
         origin: listener.origin,
         attach: (target) => listener.attach({ ...target, sessionId }),
@@ -452,6 +457,7 @@ export async function startDevSession<TBundlerCfg>(
             let linkedOutput: Awaited<
               ReturnType<typeof linkAndEmitBuildOutput<TBundlerCfg>>
             >;
+            let nextDocument: Buffer | undefined;
             const releaseApi = accepted
               ? apiGateway?.holdRequests()
               : undefined;
@@ -467,6 +473,11 @@ export async function startDevSession<TBundlerCfg>(
                 hooks: outputHooks,
                 pluginCtx: pluginContext,
                 isRebuild,
+                onHtmlEmitted: canRefreshSpaPages
+                  ? (_fileName, html) => {
+                      nextDocument = Buffer.from(html);
+                    }
+                  : undefined,
               });
               if (accepted && !closing) {
                 const child = apiProcessController.process;
@@ -507,6 +518,7 @@ export async function startDevSession<TBundlerCfg>(
               releaseApi?.();
             }
             outputSnapshot.commit();
+            spaDocument = nextDocument;
             frameworkRuntime = linkedOutput.frameworkRuntime;
             serverEntry = linkedOutput.output.server.entry;
             const inventory = bundlerFacts.emittedFiles?.server;
@@ -573,7 +585,7 @@ export async function startDevSession<TBundlerCfg>(
 
     return {
       async refreshSpaPages(revision, change, publish) {
-        if (closing || pageChange) return false;
+        if (!canRefreshSpaPages || closing || pageChange) return false;
         let settle!: (accepted: boolean) => void;
         const accepted = new Promise<boolean>((resolve) => {
           settle = resolve;

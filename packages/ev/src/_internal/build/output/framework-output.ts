@@ -706,6 +706,7 @@ async function emitFrameworkHtml<TBundlerCfg>(
   bundlerClientFiles?: readonly string[],
   loadServerModule?: (asset: string) => Promise<unknown>,
   emissionPaths?: ResolvedBuildOutputPaths,
+  onHtmlEmitted?: (fileName: string, html: string) => void,
 ): Promise<void> {
   const { clientDir, serverDir } = getFrameworkOutputPaths(
     cwd,
@@ -761,6 +762,7 @@ async function emitFrameworkHtml<TBundlerCfg>(
         `HTML Document "${html.id}" output "${fileName}"`,
       );
     }
+    onHtmlEmitted?.(html.fileName, finalHtml);
   }
 }
 
@@ -995,6 +997,8 @@ export async function linkAndEmitBuildOutput<TBundlerCfg>(options: {
   isRebuild: boolean;
   /** Internal production staging paths; BuildOutput identity stays canonical. */
   emissionPaths?: ResolvedBuildOutputPaths;
+  /** Receive the same bytes as the framework's published HTML document. */
+  onHtmlEmitted?: (fileName: string, html: string) => void;
 }): Promise<{
   output: BuildOutput;
   frameworkRuntime: ReturnType<typeof createFrameworkRuntime>;
@@ -1090,6 +1094,7 @@ export async function linkAndEmitBuildOutput<TBundlerCfg>(options: {
     options.bundlerFacts.emittedFiles?.client,
     options.bundlerFacts.loadServerModule,
     options.emissionPaths,
+    options.onHtmlEmitted,
   );
 
   return { output, frameworkRuntime };

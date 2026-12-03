@@ -170,9 +170,11 @@ async function startUtoopackDev(
 ): Promise<UtoopackDevController> {
   const { addWatchFile, callbacks, config, cwd, hooks, plan, signal } = ctx;
   throwIfUtoopackDevAborted(signal);
-  const { createUtoopackConfig, getSpaHistoryFallbackRuleIndex } = await import(
-    "./config/create-config.js"
-  );
+  const {
+    createSpaDocumentMatcher,
+    createUtoopackConfig,
+    getSpaHistoryFallbackRuleIndex,
+  } = await import("./config/create-config.js");
   throwIfUtoopackDevAborted(signal);
   const utoopackConfig = await createUtoopackConfig(
     config,
@@ -190,7 +192,34 @@ async function startUtoopackDev(
   );
   const clientMiddlewares = devPageRenderMiddleware
     ? [devPageRenderMiddleware, ...userClientMiddlewares]
-    : userClientMiddlewares;
+    : [...userClientMiddlewares];
+  const getDocument = ctx.getSpaDocument;
+  if (
+    getDocument &&
+    getSpaHistoryFallbackRuleIndex(utoopackConfig) !== undefined
+  ) {
+    const matches = createSpaDocumentMatcher(plan);
+    clientMiddlewares.push(async (request, response, next) => {
+      const pathname = getDevRequestPathname(request.url);
+      const document = getDocument();
+      if (
+        !document ||
+        !pathname ||
+        !matches(pathname) ||
+        request.headers.range ||
+        (request.method !== "GET" && request.method !== "HEAD")
+      )
+        return next();
+      // A native static response can stat the previous HTML, then stream its
+      // replacement. The committed buffer supplies both the length and body.
+      response.writeHead(200, {
+        "cache-control": "no-store",
+        "content-length": document.length,
+        "content-type": "text/html; charset=utf-8",
+      });
+      response.end(request.method === "HEAD" ? undefined : document);
+    });
+  }
   const usePublicListener =
     Boolean(ctx.clientListener) || clientMiddlewares.length > 0;
   const internalPort = usePublicListener

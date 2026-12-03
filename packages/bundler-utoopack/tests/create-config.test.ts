@@ -14,7 +14,10 @@ import type {
 } from "@evjs/shared/manifest";
 import type { ConfigComplete } from "@utoo/pack";
 import { describe, expect, it } from "vitest";
-import { createUtoopackConfig } from "../src/adapter/config/create-config.js";
+import {
+  createSpaDocumentMatcher,
+  createUtoopackConfig,
+} from "../src/adapter/config/create-config.js";
 
 const require = createRequire(import.meta.url);
 
@@ -755,6 +758,23 @@ describe("createUtoopackConfig", () => {
         hasPpr: true,
       },
     };
+
+    const matchesShell = createSpaDocumentMatcher(activeRuntimePlan);
+    expect(matchesShell("/")).toBe(true);
+    expect(matchesShell("/index.html")).toBe(true);
+    expect(matchesShell("/dashboard/settings")).toBe(true);
+    expect(matchesShell("/rpc/fn")).toBe(false);
+    expect(matchesShell("/main.js")).toBe(false);
+    expect(matchesShell("/turbopack-hmr")).toBe(false);
+    const rootApi = createSpaDocumentMatcher({
+      ...activeRuntimePlan,
+      dev: {
+        ...activeRuntimePlan.dev,
+        serverRequestRoutePaths: ["/", "/index.html"],
+      },
+    });
+    expect(rootApi("/")).toBe(false);
+    expect(rootApi("/index.html")).toBe(false);
 
     const utoopackConfig = await createUtoopackConfig(
       config,

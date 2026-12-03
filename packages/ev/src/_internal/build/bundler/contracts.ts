@@ -214,6 +214,8 @@ export interface BundlerDevContext<TBundlerCfg = unknown>
   clientMiddlewares?: readonly ClientDevMiddleware[];
   /** Attach the ready private HTTP upstream to the Supervisor's public listener. */
   clientListener?: Pick<DevClientListener, "origin" | "attach">;
+  /** Last committed HTML of a framework-owned development SPA shell. */
+  getSpaDocument?: () => Buffer | undefined;
   callbacks: {
     /**
      * Called by the bundler adapter after a dev compile has fresh build facts,

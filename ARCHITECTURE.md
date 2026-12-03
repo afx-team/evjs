@@ -261,7 +261,11 @@ signals, and the active development Session. Each Session owns fixed compiler
 inputs, plugin hooks, and a bundler controller. Utoopack can adopt a new
 framework output snapshot for client-rendered SPA routes when its compiler
 configuration and server entry sources are identical. This path requires a
-plugin-free application without server functions. The framework embeds a fresh
+plugin-free application with one `index.html` and no custom dev proxies or
+server functions. The framework keeps the last committed HTML in memory. The
+public listener uses the adapter's SPA history and API route matchers to serve
+that document with its exact byte length while compiler outputs are replaced.
+The framework embeds a fresh
 marker in the generated browser entry and checks it against the emitted entry
 assets while the adapter holds its write queue. Publication updates route
 metadata in the API child and then notifies visible documents. Other semantic
