@@ -381,7 +381,7 @@ function createFrameworkCallbacks(options: {
   graph: CoreGraph;
   plan: BuildPlan;
   hooks?: PluginHooks<WebpackConfigs>[];
-  onBuildOutput?: (output: BuildOutput) => void | Promise<void>;
+  onPublished?: (output: BuildOutput) => void | Promise<void>;
   onServerBundleReady?: () => Promise<void>;
 }) {
   let graph = options.graph;
@@ -398,16 +398,16 @@ function createFrameworkCallbacks(options: {
         facts: BundlerBuildFacts,
         callbackOptions: { isRebuild: boolean },
       ) {
-        await emitFrameworkArtifacts({
+        const output = await emitFrameworkArtifacts({
           config: options.config,
           cwd: options.cwd,
           graph,
           plan,
           hooks,
           facts,
-          onBuildOutput: options.onBuildOutput,
           isRebuild: callbackOptions.isRebuild,
         });
+        await options.onPublished?.(output);
         return "published" as const;
       },
       onServerBundleReady:
@@ -2762,13 +2762,13 @@ describe("webpackAdapter dev", () => {
         mode: "development",
       }),
     });
-    const onBuildOutput = vi.fn();
+    const onPublished = vi.fn();
     const framework = createFrameworkCallbacks({
       config,
       cwd,
       graph: analysis.graph,
       plan,
-      onBuildOutput,
+      onPublished,
     });
 
     const controller = await webpackAdapter.dev({
@@ -2782,10 +2782,10 @@ describe("webpackAdapter dev", () => {
     if (!controller) throw new Error("Expected webpack dev controller");
     try {
       await waitForCondition(
-        () => onBuildOutput.mock.calls.length > 0,
-        "Webpack did not publish initial build facts",
+        () => onPublished.mock.calls.length > 0,
+        "Webpack did not publish initial artifacts",
       );
-      const output = onBuildOutput.mock.calls.at(-1)?.[0];
+      const output = onPublished.mock.calls.at(-1)?.[0];
       if (!output) throw new Error("Expected linked BuildOutput.");
       assertFrameworkManifestShape(output, "Webpack dev MPA BuildOutput");
       const html = await fetchDevText(`http://127.0.0.1:${port}/home.html`);
@@ -2793,7 +2793,7 @@ describe("webpackAdapter dev", () => {
         `http://127.0.0.1:${port}/manifest.json`,
       );
 
-      expect(onBuildOutput).toHaveBeenCalled();
+      expect(onPublished).toHaveBeenCalled();
       expect(controller.origin).toBe(`http://localhost:${port}`);
       expect(output.pages.home.assets.js).toEqual(["page-client-home.js"]);
       expect(html).toContain('data-evjs-kind="page"');
@@ -2840,13 +2840,13 @@ describe("webpackAdapter dev", () => {
           mode: "development",
         }),
       });
-      const onBuildOutput = vi.fn();
+      const onPublished = vi.fn();
       const framework = createFrameworkCallbacks({
         config,
         cwd,
         graph: analysis.graph,
         plan,
-        onBuildOutput,
+        onPublished,
       });
       const middlewareRequests: string[] = [];
       const middlewareOrigins: string[] = [];
@@ -2873,8 +2873,8 @@ describe("webpackAdapter dev", () => {
       let closed = false;
       try {
         await waitForCondition(
-          () => onBuildOutput.mock.calls.length > 0,
-          "Webpack did not publish initial build facts",
+          () => onPublished.mock.calls.length > 0,
+          "Webpack did not publish initial artifacts",
         );
 
         await expect(
@@ -3044,13 +3044,13 @@ describe("webpackAdapter dev", () => {
         },
       },
     ];
-    const onBuildOutput = vi.fn();
+    const onPublished = vi.fn();
     const framework = createFrameworkCallbacks({
       config,
       cwd,
       graph: analysis.graph,
       hooks,
-      onBuildOutput,
+      onPublished,
       plan,
     });
     const rebuildFlags: boolean[] = [];
@@ -3097,7 +3097,7 @@ describe("webpackAdapter dev", () => {
       expect(maxActiveBuildFacts).toBe(1);
       expect(rebuildFlags.filter((isRebuild) => !isRebuild)).toHaveLength(1);
       expect(rebuildFlags.slice(1).every(Boolean)).toBe(true);
-      expect(onBuildOutput).toHaveBeenCalledTimes(rebuildFlags.length);
+      expect(onPublished).toHaveBeenCalledTimes(rebuildFlags.length);
     } finally {
       if (!closed) await controller?.close?.();
     }
