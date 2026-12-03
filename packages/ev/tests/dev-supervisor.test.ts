@@ -9,6 +9,7 @@ import type {
   BundlerDevController,
 } from "../src/_internal/build/bundler/contracts.js";
 import { type DevOptions, dev } from "../src/_internal/build/commands.js";
+import { reserveClientDevMiddlewareUpstreamPort } from "../src/_internal/build/dev/client-middleware-server.js";
 import type { Config } from "../src/config/index.js";
 import type { Plugin, PluginCliShortcut } from "../src/plugin/index.js";
 
@@ -167,7 +168,13 @@ describe("immutable dev supervisor", { timeout: 15_000 }, () => {
   it("keeps the browser listener bound while replacing its client Session", async () => {
     const cwd = await createProject();
     const configFile = path.join(cwd, "dev-config.json");
-    await fs.writeFile(configFile, JSON.stringify({ dev: { https: false } }));
+    const [port, serverPort] = await Promise.all([
+      reserveClientDevMiddlewareUpstreamPort(),
+      reserveClientDevMiddlewareUpstreamPort(),
+    ]);
+    const server = { dev: { port: serverPort } };
+    const devOptions = { port, https: false };
+    await fs.writeFile(configFile, JSON.stringify({ dev: devOptions, server }));
     const replacementStart = Promise.withResolvers<void>();
     const controlled = createControlledBundler({
       async beforeStart(context, index) {
@@ -201,9 +208,10 @@ describe("immutable dev supervisor", { timeout: 15_000 }, () => {
         configFile,
         JSON.stringify({
           dev: {
-            https: false,
+            ...devOptions,
             proxy: [{ context: ["/api"], target: "http://localhost" }],
           },
+          server,
         }),
       );
       await vi.waitFor(() => expect(controlled.starts).toHaveLength(2));

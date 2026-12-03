@@ -3,6 +3,7 @@ import { once } from "node:events";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { reserveClientDevMiddlewareUpstreamPort } from "@evjs/ev/_internal/build";
 import { expect, test } from "@playwright/test";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -23,9 +24,13 @@ test("the open tab reloads on Session replacement and continues receiving HMR", 
       path.join(root, "examples/basic/index.html"),
       path.join(cwd, "index.html"),
     );
+    const [port, serverPort] = await Promise.all([
+      reserveClientDevMiddlewareUpstreamPort(),
+      reserveClientDevMiddlewareUpstreamPort(),
+    ]);
     await fs.writeFile(
       path.join(cwd, "ev.config.ts"),
-      'export default { routing: { mode: "spa" }, dev: { https: false } };',
+      `export default { routing: { mode: "spa" }, dev: { https: false, port: ${port} }, server: { dev: { port: ${serverPort} } } };`,
     );
     await fs.writeFile(
       home,
