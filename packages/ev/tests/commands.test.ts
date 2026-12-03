@@ -3003,8 +3003,9 @@ describe("prepareFrameworkBuild", () => {
       serverEntry.match(/import \* as serverFunctionModule\d+ from/g),
     ).toHaveLength(2);
     expect(serverEntry).toContain(
-      "createApp({ middlewares, routes, serverFunctions,",
+      "createApp({ middlewares, routes, serverFunctions });",
     );
+    expect(serverEntry).not.toContain("@evjs/ev/_internal/server/react");
     expect(serverEntry).not.toContain("registerServerReference");
     await prepared.dispose();
   });
@@ -3599,6 +3600,41 @@ describe("prepareFrameworkBuild", () => {
     ).rejects.toThrow(
       'invalid-server-entry-import:entry-slot.position must be one of: "polyfill", "before-main-imports", "after-main-imports", "before-main", "after-main"',
     );
+  });
+
+  it.each([
+    { config: { render: "ssg" }, needsRenderer: false },
+    { config: { render: "ssr" }, needsRenderer: true },
+    {
+      config: { render: "ssr", hydrate: "none", rsc: true },
+      needsRenderer: true,
+    },
+  ])("selects request-time rendering for API routes with Page config $config", async ({
+    config,
+    needsRenderer,
+  }) => {
+    const cwd = await createSpaProject();
+    await writeFile(
+      path.join(cwd, "src/pages/page.config.ts"),
+      `export default ${JSON.stringify(config)};`,
+    );
+    await writeFile(
+      path.join(cwd, "src/apis/health/api.ts"),
+      'export const GET = () => new Response("ok");',
+    );
+    const prepared = await prepareFrameworkBuild(
+      { routing: { mode: "mpa" } },
+      { cwd },
+    );
+    await prepared.dispose();
+    const source = await fs.promises.readFile(
+      path.join(cwd, ".ev/entries/server.ts"),
+      "utf-8",
+    );
+    expect(source.includes("@evjs/ev/_internal/server/react")).toBe(
+      needsRenderer,
+    );
+    expect(source.includes("createReactFrameworkServer()")).toBe(needsRenderer);
   });
 
   it("adds server.request.middleware contributions to the generated server entry", async () => {

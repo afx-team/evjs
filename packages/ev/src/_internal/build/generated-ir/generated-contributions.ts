@@ -2171,10 +2171,17 @@ function createServerAppEntrySource(
   const serverFunctionModuleIndexes = new Map(
     serverFunctionModules.map((module, index) => [module, index]),
   );
+  const needsReactRendering =
+    plan.runtime.server.rsc !== undefined ||
+    plan.server.renderers?.some((renderer) => renderer.phase !== "build");
 
   const imports = [
     `import { createApp, createRoute, createServerFunctionRegistry, normalizeMiddleware } from "@evjs/ev/_internal/server";`,
-    `import { createReactFrameworkServer } from "@evjs/ev/_internal/server/react";`,
+    ...(needsReactRendering
+      ? [
+          'import { createReactFrameworkServer } from "@evjs/ev/_internal/server/react";',
+        ]
+      : []),
     ...(serverFunctionModules.length > 0
       ? [
           `import { getServerReferenceId } from "@evjs/ev/_internal/server/server-reference";`,
@@ -2281,12 +2288,14 @@ function createServerAppEntrySource(
     ...middlewareDefinitions,
     ...routeDefinitions,
     "",
-    "const framework = createReactFrameworkServer();",
+    ...(needsReactRendering
+      ? ["const framework = createReactFrameworkServer();"]
+      : []),
     "const serverFunctions = createServerFunctionRegistry();",
     ...serverFunctionRegistrations,
     `const middlewares = [${middlewareReferences.join(", ")}];`,
     `const routes = [${routeEntries.join(", ")}];`,
-    "const app = createApp({ middlewares, routes, serverFunctions, ...(framework ? { framework } : {}) });",
+    `const app = createApp({ middlewares, routes, serverFunctions${needsReactRendering ? ", ...(framework ? { framework } : {})" : ""} });`,
     "export const fetch = app.fetch;",
     "export default { fetch };",
   ].join("\n");
