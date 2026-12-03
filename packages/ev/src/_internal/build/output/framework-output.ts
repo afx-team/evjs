@@ -32,11 +32,11 @@ import {
 } from "./build-output-ownership.js";
 import { resolveBuildOutputPaths } from "./build-output-paths.js";
 import { createBuildResult } from "./build-result.js";
+import { createFrameworkRuntime } from "./framework-runtime.js";
 import {
-  createClientRuntime,
-  createFrameworkRuntime,
-} from "./framework-runtime.js";
-import { createFrameworkHtmlDocument } from "./html/framework-html-document.js";
+  createFrameworkHtmlDocument,
+  createHtmlClientRuntime,
+} from "./html/framework-html-document.js";
 import { type generateHtml, validateHtmlTemplate } from "./html/html.js";
 import { buildHtml } from "./html/html-transform.js";
 import {
@@ -603,7 +603,7 @@ async function compileFrameworkHtmlDocument<TBundlerCfg>(options: {
   output: BuildOutput;
   plan: BuildPlan;
   html: HtmlDocumentInfo;
-  clientRuntime: ReturnType<typeof createClientRuntime>;
+  clientRuntime: ReturnType<typeof createHtmlClientRuntime>;
   isRebuild: boolean;
   staticPage?: {
     frameworkRuntime: ReturnType<typeof createFrameworkRuntime>;
@@ -662,7 +662,7 @@ async function compileCanonicalClientPageDocuments<TBundlerCfg>(options: {
     plan.server.documents?.map((document) => document.pageId) ?? [],
   );
   const documents = new Map<string, CanonicalClientPageDocument>();
-  const clientRuntime = createClientRuntime(output);
+  const clientRuntime = createHtmlClientRuntime(output, hooks);
 
   for (const html of plan.html) {
     const htmlInfo = createHtmlDocumentInfo(html, output);
@@ -719,7 +719,7 @@ async function emitFrameworkHtml<TBundlerCfg>(
     previousHtmlOutput,
     bundlerClientFiles,
   );
-  const clientRuntime = createClientRuntime(output);
+  const clientRuntime = createHtmlClientRuntime(output, hooks);
 
   for (const html of plan.html) {
     const htmlInfo = createHtmlDocumentInfo(html, output);

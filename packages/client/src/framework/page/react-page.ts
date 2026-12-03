@@ -4,7 +4,7 @@
 
 import {
   createReactPageModule,
-  mountReactPage,
+  mountDirectReactPage,
   type ReactPageRuntimeOptions,
 } from "../../rsc/react.js";
 import { isRecord } from "../../shared/validation.js";
@@ -50,24 +50,34 @@ export function createGeneratedReactPageEntry(
   // script. The framework manifest identifies the page's own bootstrap asset;
   // import.meta.url may instead identify an unservable source module.
   const href =
-    readPageModuleHref(pageId, pageOptions.route?.id) ??
+    readPageModuleHref(pageId, buildId, pageOptions.route?.id) ??
     getCurrentScriptHref(importMetaHref);
   if (href) registerShellModule(href, mod);
   if (!isShellLoadedScript(href)) {
-    mountReactPage({
-      component,
-      ...pageOptions,
-    });
+    mountDirectReactPage(mod, pageOptions);
   }
   return mod;
 }
 
 function readPageModuleHref(
   pageId: string | undefined,
+  buildId: string | undefined,
   routeId: string | undefined,
 ): string | undefined {
   if ((!pageId && !routeId) || typeof document === "undefined")
     return undefined;
+  // A direct MPA document already names its own entry. Shells can register
+  // other Pages or builds in this document, so match both owners first.
+  const root = document.documentElement;
+  if (
+    pageId &&
+    buildId &&
+    root?.getAttribute("data-evjs-id") === pageId &&
+    root.getAttribute("data-evjs-build") === buildId
+  ) {
+    const href = root.getAttribute("data-evjs-page-module");
+    if (href) return resolveBrowserHref(href) ?? href;
+  }
   const text = document.getElementById?.(
     "__EVJS_CLIENT_RUNTIME__",
   )?.textContent;

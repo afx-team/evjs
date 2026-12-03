@@ -1,14 +1,41 @@
 import path from "node:path";
 import type { BuildOutput, BuildPlan } from "@evjs/shared/manifest";
 import type { ResolvedConfig } from "../../../../config/index.js";
-import type { HtmlDocumentInfo } from "../../../../plugin/index.js";
+import type {
+  HtmlDocumentInfo,
+  PluginHooks,
+} from "../../../../plugin/index.js";
 import { applyHtmlTagContributions } from "../../generated-ir/generated-contributions.js";
-import type { createClientRuntime } from "../framework-runtime.js";
+import { createClientRuntime } from "../framework-runtime.js";
 import { generateHtml, type HtmlAsset } from "./html.js";
 import { applyPageMetadataToHtmlDocument } from "./page-metadata-html.js";
 
 export const CLIENT_RUNTIME_SCRIPT_ID = "__EVJS_CLIENT_RUNTIME__";
 const PAGE_HYDRATION_ATTRIBUTE = "data-evjs-hydrate";
+
+/** All Documents in an output batch embed the same script contents. */
+export function createHtmlClientRuntime<TBundlerCfg>(
+  output: BuildOutput,
+  hooks: readonly PluginHooks<TBundlerCfg>[] = [],
+) {
+  const runtime = createClientRuntime(output);
+  let json: string | undefined;
+  return {
+    // A transformHtml hook can replace the embedded manifest or its script.
+    pages:
+      runtime.routing.kind === "mpa" &&
+      !hooks.some((hook) => hook.transformHtml)
+        ? runtime.routing.pages
+        : undefined,
+    get json(): string {
+      json ??= JSON.stringify(runtime)
+        .replace(/</g, "\\u003c")
+        .replace(/\u2028/g, "\\u2028")
+        .replace(/\u2029/g, "\\u2029");
+      return json;
+    },
+  };
+}
 
 export function createFrameworkHtmlDocument<TBundlerCfg>(options: {
   cwd: string;
@@ -16,7 +43,7 @@ export function createFrameworkHtmlDocument<TBundlerCfg>(options: {
   output: BuildOutput;
   plan: BuildPlan;
   html: HtmlDocumentInfo;
-  clientRuntime: ReturnType<typeof createClientRuntime>;
+  clientRuntime: ReturnType<typeof createHtmlClientRuntime>;
   purpose: "client-document" | "server-shell";
 }): ReturnType<typeof generateHtml> {
   const { cwd, config, output, plan, html, clientRuntime, purpose } = options;
@@ -37,12 +64,17 @@ export function createFrameworkHtmlDocument<TBundlerCfg>(options: {
   if (html.owner.kind === "page") {
     doc.documentElement?.setAttribute("data-evjs-kind", "page");
     doc.documentElement?.setAttribute("data-evjs-id", html.owner.pageId);
+    if (html.assets.js.length) {
+      const href = clientRuntime.pages?.[html.owner.pageId]?.module?.href;
+      if (href)
+        doc.documentElement?.setAttribute("data-evjs-page-module", href);
+    }
   } else {
     doc.documentElement?.setAttribute("data-evjs-kind", "app");
     doc.documentElement?.setAttribute("data-evjs-id", html.applicationId);
   }
   if (html.assets.js.length > 0) {
-    embedClientRuntime(doc, clientRuntime);
+    embedClientRuntime(doc, clientRuntime.json);
     const coreJs = config.polyfill?.coreJs;
     if (
       plan.mode === "production" &&
@@ -139,14 +171,10 @@ export function markServerPageHydrationTarget(
 
 function embedClientRuntime(
   doc: ReturnType<typeof generateHtml>,
-  runtime: ReturnType<typeof createClientRuntime>,
+  json: string,
 ): void {
   const body = doc.body ?? doc.querySelector("body");
   if (!body) return;
-  const json = JSON.stringify(runtime)
-    .replace(/</g, "\\u003c")
-    .replace(/\u2028/g, "\\u2028")
-    .replace(/\u2029/g, "\\u2029");
   const script = doc.createElement("script");
   script.id = CLIENT_RUNTIME_SCRIPT_ID;
   script.setAttribute("type", "application/json");

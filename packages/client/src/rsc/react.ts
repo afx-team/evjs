@@ -76,6 +76,10 @@ export function createReactPageModule(
   options: ReactPageMountOptions,
 ): AppModule {
   assertReactPageMountOptions(options, "createReactPageModule()");
+  return createValidatedPageModule(options);
+}
+
+function createValidatedPageModule(options: ReactPageMountOptions): AppModule {
   const ownerToken = Symbol("ReactPageModule");
 
   return {
@@ -193,27 +197,25 @@ function tryUnmountReactRoot(root: Root): void {
 }
 
 export function mountReactPage(options: ReactPageRuntimeOptions): void {
-  assertReactPageRuntimeOptions(options);
+  assertReactPageMountOptions(options, "mountReactPage()");
+  mountDirectReactPage(createValidatedPageModule(options), options);
+}
+
+/** Mount the same module that a generated entry registers with its shell. */
+export function mountDirectReactPage(
+  mod: AppModule,
+  options: Pick<ReactPageRuntimeOptions, "hydrate" | "mount">,
+): void {
+  assertReactPageMountOption(options.mount, "mountReactPage() mount");
   if (options.hydrate === "none") return;
 
   const mountPoint = resolveMountPoint(options.mount);
-  const mod = createReactPageModule(options);
   if (mountPoint.getAttribute(PAGE_HYDRATION_ATTRIBUTE) === "load") {
     void mod.hydrate?.(mountPoint, {} as AppContext);
     return;
   }
 
   void mod.mount?.(mountPoint, {} as AppContext);
-}
-
-function assertReactPageRuntimeOptions(
-  options: unknown,
-): asserts options is ReactPageRuntimeOptions {
-  assertReactPageMountOptions(options, "mountReactPage()");
-  assertReactPageMountOption(
-    (options as { mount?: unknown }).mount,
-    "mountReactPage() mount",
-  );
 }
 
 function assertReactPageMountOptions(

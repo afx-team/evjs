@@ -1,5 +1,6 @@
 import { memo } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createGeneratedReactPageEntry } from "../src/framework/page/react-page.js";
 import { createReactPageModule, mountReactPage } from "../src/internal";
 import { fetchRscFlight } from "../src/rsc/react.js";
 import type {
@@ -54,6 +55,53 @@ afterEach(() => {
 function Component() {
   return null;
 }
+
+describe("generated MPA entry", () => {
+  it.each([
+    ["index", "build-a", "/index.js", false],
+    ["index", "build-a", null, true],
+    ["other", "build-a", "/other.js", true],
+    ["index", "build-b", "/other.js", true],
+  ] as const)("registers the current Page module and lets it unmount its root", async (id, build, href, readsManifest) => {
+    const mountPoint = { getAttribute: () => null } as unknown as Element;
+    const attributes: Record<string, string | null> = {
+      "data-evjs-id": id,
+      "data-evjs-build": build,
+      "data-evjs-page-module": href,
+    };
+    const getElementById = vi.fn(() => ({
+      textContent:
+        '{"routing":{"kind":"mpa","pages":{"index":{"module":{"href":"/index.js"}}}}}',
+    }));
+    vi.stubGlobal("__EVJS_SHELL_MODULES__", {});
+    vi.stubGlobal("location", { href: "https://example.test/" });
+    vi.stubGlobal("document", {
+      documentElement: {
+        getAttribute: (name: string) => attributes[name] ?? null,
+      },
+      currentScript: null,
+      scripts: [],
+      getElementById,
+    });
+    calls.length = 0;
+    const mod = createGeneratedReactPageEntry(
+      Component,
+      {
+        pageId: "index",
+        buildId: "build-a",
+        mount: mountPoint,
+        props: {},
+      },
+      "https://example.test/shared.js",
+    );
+    expect(
+      globalThis.__EVJS_SHELL_MODULES__?.["https://example.test/index.js"],
+    ).toBe(mod);
+    await mod.unmount?.(mountPoint, {} as never);
+    expect(calls).toEqual(["createRoot", "render", "unmount"]);
+    expect(getElementById).toHaveBeenCalledTimes(readsManifest ? 1 : 0);
+  });
+});
 
 describe("createReactPageModule", () => {
   it("mounts CSR pages with createRoot", async () => {

@@ -6392,6 +6392,11 @@ describe("build", () => {
       "metadata:react-component-page,react-component-page",
       "html:index:./index.html,about:./src/pages/about/index.html",
     ]);
+    const html = await fs.promises.readFile(
+      path.join(cwd, "dist/client/index.html"),
+      "utf-8",
+    );
+    expect(html).toContain('data-evjs-page-module="page-client-index.js"');
     expect(fs.existsSync(path.join(cwd, ".evjs"))).toBe(false);
     expect(fs.existsSync(path.join(cwd, "src/route-types.d.ts"))).toBe(false);
   });
