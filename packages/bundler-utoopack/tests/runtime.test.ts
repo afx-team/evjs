@@ -34,7 +34,7 @@ describe("Utoopack runtime invocation", () => {
 
   it("rejects an unsupported runtime before it can build original source", () => {
     const build = vi.fn(async () => {});
-    const serve = vi.fn(async () => {});
+    const serve = vi.fn(async () => ({ close: vi.fn() }));
     expect(() =>
       runUtoopackBuild({ build }, referenceConfig, PROJECT_PATH),
     ).toThrow("moduleReferencesVersion=1");
@@ -71,9 +71,8 @@ describe("Utoopack runtime invocation", () => {
   });
 
   it("anchors dev to the project and lets Utoopack discover the workspace root", async () => {
-    const serve = vi.fn(
-      async (..._args: Parameters<typeof import("@utoo/pack")["serve"]>) => {},
-    );
+    const handle = { close: vi.fn(async () => {}) };
+    const serve = vi.fn(async () => handle);
     const serverOptions = {
       port: 3000,
       https: false,
@@ -81,13 +80,17 @@ describe("Utoopack runtime invocation", () => {
       logServerInfo: false,
     };
 
-    await runUtoopackDevServer({ serve }, config, PROJECT_PATH, serverOptions);
-
-    expect(serve).toHaveBeenCalledWith(
-      { config },
+    const server = await runUtoopackDevServer(
+      { serve },
+      config,
       PROJECT_PATH,
-      undefined,
       serverOptions,
     );
+    expect(server).toBe(handle);
+    expect(serve).toHaveBeenCalledWith({ config }, PROJECT_PATH, undefined, {
+      ...serverOptions,
+      returnHandle: true,
+      handleSignals: false,
+    });
   });
 });

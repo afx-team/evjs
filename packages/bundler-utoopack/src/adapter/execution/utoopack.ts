@@ -2,29 +2,27 @@
  * Keep project-relative inputs anchored to the application while allowing
  * Utoopack to discover the enclosing workspace root for hoisted dependencies.
  */
-import type { ConfigComplete } from "@utoo/pack";
+import type {
+  ConfigComplete,
+  DevServerClientBuildContext,
+  DevServerHandle,
+  StartServerOptions,
+} from "@utoo/pack";
 import { assertUtoopackModuleReferenceSupport } from "../config/module-references.js";
 
-export interface UtoopackClientBuildContext {
-  clientPaths: string[];
-  isRebuild: boolean;
-}
+export type UtoopackClientBuildContext = DevServerClientBuildContext;
 
 type UtoopackBuildRuntime = Pick<typeof import("@utoo/pack"), "build"> & {
   moduleReferencesVersion?: number;
 };
-// This bridge uses the void-returning serve overload; Session teardown is
-// owned by the native-owner Worker rather than the optional dev server handle.
 type UtoopackDevRuntime = {
   moduleReferencesVersion?: number;
   serve(
-    ...args: Parameters<typeof import("@utoo/pack")["serve"]>
-  ): Promise<void>;
-};
-type UtoopackServerOptions = NonNullable<
-  Parameters<UtoopackDevRuntime["serve"]>[3]
-> & {
-  onClientBuild?(context: UtoopackClientBuildContext): void | Promise<void>;
+    options: { config: ConfigComplete },
+    projectPath: string,
+    rootPath: undefined,
+    serverOptions: StartServerOptions & { returnHandle: true },
+  ): Promise<Pick<DevServerHandle, "close">>;
 };
 
 export function runUtoopackBuild(
@@ -40,8 +38,12 @@ export function runUtoopackDevServer(
   runtime: UtoopackDevRuntime,
   config: ConfigComplete,
   projectPath: string,
-  serverOptions: UtoopackServerOptions,
-): Promise<void> {
+  serverOptions: StartServerOptions,
+): Promise<Pick<DevServerHandle, "close">> {
   assertUtoopackModuleReferenceSupport(runtime, config);
-  return runtime.serve({ config }, projectPath, undefined, serverOptions);
+  return runtime.serve({ config }, projectPath, undefined, {
+    ...serverOptions,
+    handleSignals: false,
+    returnHandle: true,
+  });
 }

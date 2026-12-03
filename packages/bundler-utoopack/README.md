@@ -23,10 +23,10 @@ Utoopack development uses one long-lived native-owner Worker for the complete
 | --- | --- | --- |
 | `ev dev` process | Framework host | Session protocol, function-valued proxy rewrites, and framework supervision. It does not load Utoopack's native binding. |
 | `ev dev` process | Native-owner Worker | Utoopack's native binding, process-global loader scheduler, loader-worker pool, and every sequential native Project. |
-| Immutable Session | Native-owner Worker | One Project, development server, subscriptions, and persistent-cache lock. These close completely before the next Session starts. |
+| Immutable Session | Native-owner Worker | Client dev server, optional server Project, subscriptions, and their persistent-cache locks. These close before the next Session starts. |
 
-Session replacement runs Utoopack's own graceful cleanup inside the owner and
-converts its successful process exit into a Session boundary. The Worker then
+Session replacement awaits the embedded dev server's close handle and the
+server Project's shutdown inside the owner. The Worker then
 remains idle for the next immutable Session. Owner startup failures, loader
 scheduler failures, unexpected exits, and shutdown timeouts are fail-stop; the
 host never creates a second native owner in the same process. Startup also

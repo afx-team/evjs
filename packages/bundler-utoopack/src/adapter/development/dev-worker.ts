@@ -18,10 +18,6 @@ import {
   ensureUtoopackProcessWorkerScheduler,
   type UtoopackProcessWorkerScheduler,
 } from "./dev-worker-scheduler.js";
-import {
-  createUtoopackReusableSessionLifecycle,
-  type UtoopackReusableSessionLifecycle,
-} from "./dev-worker-shutdown.js";
 import { rejections } from "./rejections.js";
 import {
   createUtoopackClientDevConfig,
@@ -30,11 +26,10 @@ import {
 
 interface ActiveSession {
   id: number;
-  lifecycle: UtoopackReusableSessionLifecycle;
+  client?: Awaited<ReturnType<typeof runUtoopackDevServer>>;
   options: UtoopackDevWorkerSessionOptions;
   serverProject?: Awaited<ReturnType<typeof startUtoopackServerProject>>;
   closing: boolean;
-  clientClosed?: boolean;
   nextBuildId: number;
   publications: Map<number, { resolve(): void; reject(error: Error): void }>;
 }
@@ -50,6 +45,9 @@ let activeSession: ActiveSession | undefined;
 let ownerExiting = false;
 let runtime: UtoopackDevRuntime | undefined;
 let commandQueue: Promise<void> = Promise.resolve();
+const publicationCancelled = new Error(
+  "[evjs] Utoopack Session closed during build publication.",
+);
 
 void initializeOwner().catch((error: unknown) => failOwner(error));
 
@@ -91,9 +89,7 @@ function enqueueCommand(command: UtoopackDevWorkerCommand): void {
   if (command.type === "close" && activeSession?.id === command.sessionId) {
     activeSession.closing = true;
     for (const publication of activeSession.publications.values()) {
-      publication.reject(
-        new Error("[evjs] Utoopack Session closed during build publication."),
-      );
+      publication.reject(publicationCancelled);
     }
   }
   commandQueue = commandQueue
@@ -131,10 +127,8 @@ async function startSession(
   }
 
   assertUtoopackModuleReferenceSupport(runtime, options.config);
-  const lifecycle = createUtoopackReusableSessionLifecycle();
   const session: ActiveSession = {
     id: sessionId,
-    lifecycle,
     options,
     closing: false,
     nextBuildId: 0,
@@ -166,7 +160,7 @@ async function startSession(
   let spaHistoryFallbackUpdated = false;
   let clientBuildReceived = false;
   try {
-    await runUtoopackDevServer(
+    session.client = await runUtoopackDevServer(
       runtime,
       createUtoopackClientDevConfig(options.config, options.cwd),
       options.cwd,
@@ -191,11 +185,9 @@ async function startSession(
       },
     );
   } catch (error) {
-    if (!session.closing) throw error;
-    // serve() has already awaited its own cleanup after the callback rejected.
-    // Its SIGTERM handler is gone, so do not run the normal lifecycle twice.
-    session.clientClosed = true;
-    session.lifecycle.dispose();
+    // serve() closes its own resources when initial publication rejects before
+    // returning a handle. Propagate any independent startup or cleanup failure.
+    if (error !== publicationCancelled) throw error;
   }
   if (session.closing) return;
 
@@ -222,7 +214,7 @@ async function closeSession(sessionId: number): Promise<void> {
 
   const errors = await rejections([
     session.serverProject?.close(),
-    session.clientClosed ? undefined : session.lifecycle.close(),
+    session.client?.close(),
   ]);
   if (errors.length) {
     throw new AggregateError(
@@ -322,7 +314,6 @@ function invokeHostPathRewrite(
 function failOwner(cause: unknown, sessionId?: number): void {
   if (ownerExiting) return;
   ownerExiting = true;
-  activeSession?.lifecycle.dispose();
   const error = cause instanceof Error ? cause : new Error(String(cause));
   if (sessionId === undefined) {
     postMessage({
