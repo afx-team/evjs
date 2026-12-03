@@ -105,6 +105,7 @@ export async function runDevSupervisor<TBundlerCfg>(
   let reconcileRunning = false;
   let reconcileRequested = false;
   let reconcileTick: NodeJS.Immediate | undefined;
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let quietAt = 0;
   let stopping = false;
   let stopPromise: Promise<void> | undefined;
@@ -295,6 +296,18 @@ export async function runDevSupervisor<TBundlerCfg>(
     if (stopping || isIgnoredDependency(file)) return;
     desiredRevision += 1;
     quietAt = performance.now() + DEV_RECONCILE_DEBOUNCE_MS;
+    if (saveTimer) clearTimeout(saveTimer);
+    const routeRootChanged =
+      file === path.resolve(options.cwd, "src/pages") ||
+      file === path.resolve(options.cwd, "src/apis");
+    if (!routeRootChanged) {
+      // Config and module saves can expose an intermediate truncation on
+      // Linux. Wait for those bytes to settle before evaluating user code.
+      if (reconcileTick) clearImmediate(reconcileTick);
+      reconcileTick = undefined;
+      saveTimer = setTimeout(requestReconcile, DEV_RECONCILE_DEBOUNCE_MS);
+      return;
+    }
     reconcileTick ??= setImmediate(() => {
       reconcileTick = undefined;
       requestReconcile();
@@ -579,6 +592,7 @@ export async function runDevSupervisor<TBundlerCfg>(
       const keepAlive = setInterval(() => {}, 60_000);
       try {
         if (reconcileTick) clearImmediate(reconcileTick);
+        if (saveTimer) clearTimeout(saveTimer);
         reconcileTick = undefined;
         const errors: unknown[] = [];
         const currentWatcher = watcher;
