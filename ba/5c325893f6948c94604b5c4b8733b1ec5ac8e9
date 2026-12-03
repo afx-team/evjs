@@ -1,0 +1,24 @@
+packages/ev/src/_internal/build/dev/revision.ts
+  s_b28cb6bbe1b3ac::t_26812707aa4162 51,99-108,159-164
+packages/ev/src/_internal/build/dev/supervisor.ts
+  s_b28cb6bbe1b3ac::t_26812707aa4162 33,102,249,310,510-514,712
+packages/ev/tests/dev-supervisor.test.ts
+  s_b28cb6bbe1b3ac::t_df08456f15f7c1 14,1117-1172
+  s_b28cb6bbe1b3ac::t_8ad852fcad7169 1173-1174
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ba5c325893f6948c94604b5c4b8733b1ec5ac8e9",
+  "prompts": {},
+  "sessions": {
+    "s_b28cb6bbe1b3ac": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a37-0011-7703-b289-13a9c60cfa88",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}
