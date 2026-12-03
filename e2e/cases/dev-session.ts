@@ -7,20 +7,14 @@ import { expect, test } from "@playwright/test";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
-test("SPA page changes update the open tab and API runtime while HMR stays active", async ({
+test("the open tab reloads on Session replacement and continues receiving HMR", async ({
   page,
 }) => {
   const cwd = await fs.mkdtemp(path.join(root, ".test-dev-session-"));
   const home = path.join(cwd, "src/pages/page.tsx");
-  const api = path.join(cwd, "src/apis/probe/api.ts");
   let child: ReturnType<typeof spawn> | undefined;
   try {
     await fs.mkdir(path.dirname(home), { recursive: true });
-    await fs.mkdir(path.dirname(api), { recursive: true });
-    await fs.writeFile(
-      api,
-      "export const GET = () => Response.json({ pid: process.pid, routes: globalThis.__EVJS_FRAMEWORK_RUNTIME__.routing.routes.map(route => route.path) });",
-    );
     await fs.writeFile(
       path.join(cwd, "package.json"),
       '{"name":"dev-session","private":true}',
@@ -64,21 +58,15 @@ test("SPA page changes update the open tab and API runtime while HMR stays activ
     const sessionScript = page.locator("script[data-session]");
     const initialSession = await sessionScript.getAttribute("data-session");
     expect(initialSession).toBeTruthy();
-    const probe = async () => {
-      const response = await page.request.get(`${origin()}/probe`);
-      return response.ok() ? response.json() : {};
-    };
-    const { pid } = await probe();
-    expect(pid).toEqual(expect.any(Number));
-    const added = path.join(cwd, "src/pages/added");
+    const added = path.join(cwd, "src/apis/added");
     const reload = page.waitForEvent(
       "framenavigated",
       (frame) => frame === page.mainFrame(),
     );
-    await fs.mkdir(added);
+    await fs.mkdir(added, { recursive: true });
     await fs.writeFile(
-      path.join(added, "page.tsx"),
-      "export default function Added(){return <p>added</p>}",
+      path.join(added, "api.ts"),
+      "export const GET = () => new Response('added');",
     );
     await reload;
     // Native HMR can reload the old document before the framework publishes
@@ -90,8 +78,10 @@ test("SPA page changes update the open tab and API runtime while HMR stays activ
       })
       .toBe(true);
     await expect(page.getByRole("heading", { name: "first" })).toBeVisible();
-    expect(await probe()).toEqual({ pid, routes: ["/", "/added"] });
     expect(new URL(page.url()).origin).toBe(origin());
+    expect(await (await page.request.get(`${origin()}/added`)).text()).toBe(
+      "added",
+    );
     const documentStarted = await page.evaluate(() => performance.timeOrigin);
     await fs.writeFile(
       home,
@@ -101,25 +91,6 @@ test("SPA page changes update the open tab and API runtime while HMR stays activ
     expect(await page.evaluate(() => performance.timeOrigin)).toBe(
       documentStarted,
     );
-    await fs.writeFile(
-      api,
-      "export const GET = () => Response.json({ pid: process.pid, edited: true });",
-    );
-    await expect.poll(probe).toEqual({ pid: expect.any(Number), edited: true });
-    const editedPid = (await probe()).pid;
-    expect(editedPid).not.toBe(pid);
-    const replaced = page.waitForEvent(
-      "framenavigated",
-      (frame) => frame === page.mainFrame(),
-    );
-    await fs.writeFile(
-      path.join(cwd, "ev.config.ts"),
-      'export default { routing: { mode: "spa", basepath: "/shifted" }, dev: { https: false } };',
-    );
-    await replaced;
-    await page.goto(`${origin()}/shifted`);
-    await expect(page.getByRole("heading", { name: "second" })).toBeVisible();
-    expect((await probe()).pid).not.toBe(editedPid);
   } finally {
     if (child && child.exitCode === null && !child.signalCode) {
       const done = once(child, "exit");

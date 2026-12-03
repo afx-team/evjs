@@ -207,7 +207,19 @@ describe("immutable dev supervisor", { timeout: 15_000 }, () => {
         }),
       );
       await vi.waitFor(() => expect(controlled.starts).toHaveLength(2));
-      expect((await fetch(origin)).status).toBe(503);
+      const unavailable = await fetch(origin);
+      expect(unavailable.status).toBe(503);
+      expect(await unavailable.text()).toBe(
+        "[evjs] Development session is starting.",
+      );
+      const navigation = await fetch(origin, {
+        headers: { accept: "text/html" },
+      });
+      expect(navigation.status).toBe(503);
+      expect(navigation.headers.get("content-type")).toContain("text/html");
+      expect(await navigation.text()).toContain(
+        'src="/.well-known/evjs/session.js"',
+      );
       replacementStart.resolve();
       await vi.waitFor(() => expect(controlled.active).toBe(1));
       expect(controlled.starts[1].clientListener?.origin).toBe(origin);

@@ -197,6 +197,9 @@ async function startSession(
     session.clientClosed = true;
     session.lifecycle.dispose();
   }
+  // The client listener may bind before the full-stack publication writes the
+  // canonical HTML. Only announce this Session after the server batch finishes.
+  if (!session.closing) await session.serverProject?.ready;
   if (session.closing) return;
 
   if (!readyContext) {

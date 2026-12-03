@@ -11,7 +11,10 @@ import path from "node:path";
 import type { Duplex } from "node:stream";
 import { getLogger } from "@logtape/logtape";
 import type { ClientDevMiddleware } from "../../../plugin/index.js";
-import { createDevSessionNotifications } from "./client-session-reload.js";
+import {
+  createDevSessionNotifications,
+  devSessionStartingMessage,
+} from "./client-session-reload.js";
 
 const logger = getLogger(["evjs", "client-dev-middleware-server"]);
 
@@ -147,11 +150,15 @@ export async function startDevClientListener(
     if (notifications?.handle(request, response)) return;
     const session = target;
     if (!session) {
+      const document = notifications?.startingDocument(request);
       response.writeHead(503, {
         "cache-control": "no-store",
         "retry-after": "1",
+        "content-type": document
+          ? "text/html; charset=utf-8"
+          : "text/plain; charset=utf-8",
       });
-      response.end("[evjs] Development session is starting.");
+      response.end(document ?? devSessionStartingMessage);
       return;
     }
     sessionResponses.add(response);
