@@ -1,0 +1,19 @@
+packages/bundler-utoopack/tests/fixtures/dev-worker-native-owner-harness.mjs
+  s_b28cb6bbe1b3ac::t_e93dbfe072a2fb 104,159,170-171,174,186-187
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6433e0c41d990640aaef50220f77e1f784eb23fd",
+  "prompts": {},
+  "sessions": {
+    "s_b28cb6bbe1b3ac": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a37-0011-7703-b289-13a9c60cfa88",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}
