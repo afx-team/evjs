@@ -232,6 +232,7 @@ describe("SPA routing.lazyRoutes", () => {
     const cwd = await createTempSpaProject({
       "src/data.ts": `export const value = "${text}";`,
       "node_modules/weights/package.json": JSON.stringify({
+        sideEffects: false,
         exports: {
           "./large": "./data.cjs",
           "./unknown": { browser: "./data.cjs" },
@@ -244,6 +245,17 @@ describe("SPA routing.lazyRoutes", () => {
         'import data from "weights/unknown"; export default function Browser() { return data.value; }',
       "src/pages/startup/page.tsx":
         'import "weights/large"; export default function Setup() { return null; }',
+      "src/pages/register/page.tsx":
+        'import { value } from "@/data"; globalThis.registered = true; export default function Register() { return value; }',
+      "src/setup.ts": "export const value = globalThis.register();",
+      "src/bridge.ts": 'export { value } from "./setup";',
+      "src/pages/nested/page.tsx":
+        'import { value } from "@/data"; import { value as setup } from "@/bridge"; export default function Nested() { return setup + value; }',
+      "node_modules/unmarked/package.json": '{"main":"index.js"}',
+      "node_modules/unmarked/index.js":
+        'globalThis.register(); exports.value = "ready";',
+      "src/pages/unknown/page.tsx":
+        'import { value } from "@/data"; import startup from "unmarked"; export default function Unknown() { return startup.value + value; }',
       "src/server.ts": `"use server"; export async function get() { return "${text}"; }`,
       "src/pages/page.tsx":
         'import type { value } from "@/data"; export default function Home() { return null as typeof value | null; }',

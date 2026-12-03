@@ -64,9 +64,12 @@ The value must be an absolute, non-root static pathname such as `/next`.
 The default estimates each client-rendered Page from its source and directly imported runtime
 modules that the build can resolve. Small Pages stay in the main entry to
 avoid extra requests. Tree shaking, shared modules, and nested dependencies
-can change actual download sizes. Pages with side-effect-only imports such as
-`import "./setup"` stay eager by default. Put startup initialization in a
-shared layout when it must run before the first navigation.
+can change actual download sizes. Automatic splitting preserves startup
+initialization. It considers Pages with declarations such as components and
+literal constants, local leaf modules with the same properties, and package
+imports whose manifest declares `sideEffects: false` or `sideEffects: []`.
+Top-level calls, registration code, side-effect-only imports, local helpers
+with further imports, and packages with unknown side effects stay eager.
 
 Route matching, layouts, and adjacent error and not-found boundaries are
 available at startup. Pages exporting `validateSearch` or `pendingComponent`

@@ -1,3 +1,4 @@
+import type { Expression, ModuleItem } from "@swc/types";
 import { collectModuleExportNames } from "./module-exports.js";
 import { parseRouteModuleWithError } from "./route-module.js";
 import { collectStaticRuntimeImports } from "./static-imports.js";
@@ -92,15 +93,59 @@ export function analyzePageModuleExports(
       exportedNames.has(name),
     ),
     ...(hasUnresolvedExports ? { hasUnresolvedExports: true as const } : {}),
-    // Keep explicit startup imports (including global styles) eager by default.
-    ...(includeImports &&
-    !ast.body.some(
-      (item) =>
-        item.type === "ImportDeclaration" &&
-        !item.typeOnly &&
-        item.specifiers.length === 0,
-    )
+    ...(includeImports && ast.body.every(isDeferredDeclaration)
       ? { staticImports: collectStaticRuntimeImports(ast.body) }
       : {}),
   };
+}
+// Automatic chunking may change when a module is evaluated. Admit only
+// declarations whose initializers do no work at module evaluation time.
+function isDeferredDeclaration(item: ModuleItem): boolean {
+  switch (item.type) {
+    case "ImportDeclaration":
+      return item.typeOnly || item.specifiers.length > 0;
+    case "ExportDeclaration":
+      return isDeferredDeclaration(item.declaration);
+    case "ExportDefaultDeclaration":
+      return (
+        item.decl.type === "FunctionExpression" ||
+        item.decl.type === "TsInterfaceDeclaration"
+      );
+    case "ExportDefaultExpression":
+      return isDeferredValue(item.expression);
+    case "ExpressionStatement":
+      return item.expression.type === "StringLiteral";
+    case "VariableDeclaration":
+      return item.declarations.every(
+        ({ id, init }) =>
+          id.type === "Identifier" && (!init || isDeferredValue(init)),
+      );
+    case "TsTypeAliasDeclaration":
+    case "TsInterfaceDeclaration":
+    case "ExportNamedDeclaration":
+    case "FunctionDeclaration":
+    case "EmptyStatement":
+      return true;
+    default:
+      return false;
+  }
+}
+
+function isDeferredValue(value: Expression): boolean {
+  switch (value.type) {
+    case "FunctionExpression":
+    case "ArrowFunctionExpression":
+    case "StringLiteral":
+    case "NumericLiteral":
+    case "BooleanLiteral":
+    case "NullLiteral":
+    case "BigIntLiteral":
+      return true;
+    case "TsAsExpression":
+    case "TsSatisfiesExpression":
+    case "ParenthesisExpression":
+      return isDeferredValue(value.expression);
+    default:
+      return false;
+  }
 }
