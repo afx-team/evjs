@@ -101,8 +101,8 @@ async function runSession(
   let rejectPublication;
   let releasePublication;
   let publicationBlocked = false;
-  let serverPublished = false;
   let clientPublished = false;
+  let serverPublished = false;
   let beginClientPublication;
   const clientPublication = new Promise((resolve) => {
     beginClientPublication = resolve;
