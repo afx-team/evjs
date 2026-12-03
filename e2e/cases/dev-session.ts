@@ -55,19 +55,33 @@ test("the open tab reloads on Session replacement and continues receiving HMR", 
       .toBeTruthy();
     await page.goto(String(origin()));
     await expect(page.getByRole("heading", { name: "first" })).toBeVisible();
-    const added = path.join(cwd, "src/pages/added");
+    const sessionScript = page.locator("script[data-session]");
+    const initialSession = await sessionScript.getAttribute("data-session");
+    expect(initialSession).toBeTruthy();
+    const added = path.join(cwd, "src/apis/added");
     const reload = page.waitForEvent(
       "framenavigated",
       (frame) => frame === page.mainFrame(),
     );
-    await fs.mkdir(added);
+    await fs.mkdir(added, { recursive: true });
     await fs.writeFile(
-      path.join(added, "page.tsx"),
-      "export default function Added(){return <p>added</p>}",
+      path.join(added, "api.ts"),
+      "export const GET = () => new Response('added');",
     );
     await reload;
+    // Native HMR can reload the old document before the framework publishes
+    // the new route. Wait for the committed HTML before testing a separate edit.
+    await expect
+      .poll(async () => {
+        const session = await sessionScript.getAttribute("data-session");
+        return Boolean(session && session !== initialSession);
+      })
+      .toBe(true);
     await expect(page.getByRole("heading", { name: "first" })).toBeVisible();
     expect(new URL(page.url()).origin).toBe(origin());
+    expect(await (await page.request.get(`${origin()}/added`)).text()).toBe(
+      "added",
+    );
     const documentStarted = await page.evaluate(() => performance.timeOrigin);
     await fs.writeFile(
       home,
