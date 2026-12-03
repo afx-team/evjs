@@ -280,11 +280,14 @@ HTTPS is preserved on both sides of the gateway so request URLs retain the
 public scheme and Host. Semantic Session replacement still closes the whole
 Session before starting its successor.
 
-The Utoopack adapter keeps one native-owner Worker for the lifetime of
-`ev dev`. That Worker is the only development realm that loads Utoopack's
-native binding: it registers the process-global loader scheduler and owns all
-native Projects. On Pack versions with awaited project-wide build publication,
-a full-stack Session uses one Project for client HMR and server output. Pack
+The Utoopack adapter selects one native owner before loading the addon.
+Pack runtimes supporting embedded fatal error reporting and natural Session
+shutdown run directly in the framework host. The host calls the publication
+callbacks and function-valued proxy rewrites directly. Older releases keep one
+native-owner Worker for the lifetime of `ev dev`. The selected realm owns the
+process-global loader scheduler and all native Projects. On Pack versions with
+awaited project-wide build publication, a full-stack Session uses one Project
+for client HMR and server output. Pack
 holds its write queue until the framework publishes both outputs and the API
 is ready. Each batch identifies which targets changed. Client-only edits
 refresh HTML and assets without restarting the API.
@@ -297,15 +300,15 @@ awaits endpoint writes and complete stats, and waits for the host to finish
 publication and API readiness before writing the next batch. The first
 batch publishes even with compile diagnostics so client pages remain available;
 later failing batches keep the last valid server output. Individual Sessions
-fully release their Projects, HTTP server, subscriptions, and cache locks. The host
-exchanges cloneable Session commands with the owner and retains only callbacks
+fully release their Projects, HTTP server, subscriptions, and cache locks.
+On the Worker path the host exchanges cloneable commands and retains callbacks
 that cannot cross the Worker boundary, such as function-valued proxy rewrites.
 The owner awaits the embedded dev server's close handle before acknowledging
 Session shutdown. Unexpected exits, scheduler failures, and
 shutdown timeouts poison the owner and prevent an overlapping replacement.
 Production build and development ownership cannot be mixed in one process;
-development also rejects a host-preloaded Utoopack binding before it creates
-the owner Worker.
+development also rejects a host-preloaded Utoopack binding before selecting
+its owner.
 
 Framework watchers cover opaque config/plugin inputs, semantic analysis
 dependencies, and Page/API topology. They compare file content and stable

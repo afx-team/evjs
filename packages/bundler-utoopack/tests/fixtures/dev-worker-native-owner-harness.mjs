@@ -7,8 +7,11 @@ import {
   __testing as ownerTesting,
   startUtoopackDevWorker,
 } from "../../esm/adapter/development/dev-worker-client.js";
+import { startEmbeddedDev } from "../../esm/adapter/development/embedded-dev-session.js";
 
-const [cwd, loaderPath, requestedPort] = process.argv.slice(2);
+const [cwd, loaderPath, requestedPort, mode] = process.argv.slice(2);
+const startSession =
+  mode === "embedded" ? startEmbeddedDev : startUtoopackDevWorker;
 if (!cwd || !loaderPath || !requestedPort) {
   throw new Error("Native owner harness requires cwd, loader path, and port.");
 }
@@ -115,7 +118,7 @@ async function runSession(
   const publicationGate = new Promise((resolve) => {
     releasePublication = resolve;
   });
-  const handle = startUtoopackDevWorker({
+  const handle = startSession({
     cwd,
     config,
     async onBuild(batch) {

@@ -1,11 +1,11 @@
 import { createRequire } from "node:module";
 import { parentPort } from "node:worker_threads";
-import type { DevServerReadyContext } from "@utoo/pack";
-import { assertUtoopackModuleReferenceSupport } from "../config/module-references.js";
+import type { UtoopackDevRuntime } from "../execution/utoopack.js";
 import {
-  runUtoopackDevServer,
-  tryRunUtoopackMixedProject,
-} from "../execution/utoopack.js";
+  closeDevProjects,
+  type DevProjects,
+  openDevProjects,
+} from "./dev-projects.js";
 import {
   type DevBuildPublication,
   PATH_REWRITE_BUFFER_BYTES,
@@ -19,26 +19,13 @@ import {
   ensureUtoopackProcessWorkerScheduler,
   type UtoopackProcessWorkerScheduler,
 } from "./dev-worker-scheduler.js";
-import { rejections } from "./rejections.js";
-import {
-  createUtoopackClientDevConfig,
-  startUtoopackServerProject,
-} from "./server-project.js";
 
-interface ActiveSession {
+interface ActiveSession extends DevProjects {
   id: number;
-  client?: Awaited<ReturnType<typeof runUtoopackDevServer>>;
   options: UtoopackDevWorkerSessionOptions;
-  serverProject?: Awaited<ReturnType<typeof startUtoopackServerProject>>;
-  closing: boolean;
   nextBuildId: number;
   publications: Map<number, { resolve(): void; reject(error: Error): void }>;
 }
-
-type UtoopackDevRuntime = Pick<typeof import("@utoo/pack"), "serve"> & {
-  moduleReferencesVersion?: number;
-  devServerBuildPublicationVersion?: number;
-};
 
 const require = createRequire(import.meta.url);
 const port = requireParentPort();
@@ -122,7 +109,6 @@ async function startSession(
     );
   }
 
-  assertUtoopackModuleReferenceSupport(runtime, options.config);
   const session: ActiveSession = {
     id: sessionId,
     options,
@@ -133,86 +119,30 @@ async function startSession(
   activeSession = session;
   installPathRewriteBridges(sessionId, options);
 
-  let readyContext: DevServerReadyContext | undefined;
-  let spaHistoryFallbackUpdated = false;
-  let clientBuildReceived = false;
-  const serverOptions = {
-    ...options.server,
-    onReady(context: DevServerReadyContext) {
-      if (context.clientPaths.length && !clientBuildReceived) {
-        throw new Error(
-          "[evjs] Utoopack reported readiness before publishing its initial build.",
-        );
-      }
-      spaHistoryFallbackUpdated = updateSpaHistoryFallback(options, context);
-      readyContext = context;
-    },
-  };
   try {
-    session.client = await tryRunUtoopackMixedProject(
-      runtime,
-      options.config,
-      options.cwd,
-      serverOptions,
-      ({ changedTargets }) => {
-        clientBuildReceived = true;
-        return publishBuild(session, { kind: "project", changedTargets });
+    const ready = await openDevProjects(runtime, options, session, {
+      publish: (publication) => publishBuild(session, publication),
+      onServerError(error) {
+        postMessage({
+          type: "server-error",
+          sessionId,
+          message: error instanceof Error ? error.message : String(error),
+        });
       },
-    );
-    if (!session.client && !session.closing) {
-      if (options.config.server) {
-        session.serverProject = await startUtoopackServerProject({
-          cwd: options.cwd,
-          config: options.config,
-          onBuild: (diagnostic) =>
-            publishBuild(session, { kind: "server", diagnostic }),
-          onError(error) {
-            if (!session.closing)
-              postMessage({
-                type: "server-error",
-                sessionId,
-                message: error instanceof Error ? error.message : String(error),
-              });
-          },
-        });
-        void session.serverProject.failure.catch((error: unknown) => {
-          if (!session.closing) failOwner(error, sessionId);
-        });
-      }
-      session.client = await runUtoopackDevServer(
-        runtime,
-        createUtoopackClientDevConfig(options.config, options.cwd),
-        options.cwd,
-        {
-          ...serverOptions,
-          onClientBuild(context) {
-            clientBuildReceived = true;
-            return publishBuild(session, { kind: "client", context });
-          },
-        },
-      );
-      // The isolated client can bind before the server watcher publishes the
-      // canonical HTML. Advertise readiness only after both outputs are usable.
-      if (!session.closing) await session.serverProject?.ready;
+      onServerFailure: (error) => failOwner(error, sessionId),
+    });
+    if (ready) {
+      const { spaHistoryFallbackUpdated, ...context } = ready;
+      postMessage({
+        type: "ready",
+        sessionId,
+        context,
+        spaHistoryFallbackUpdated,
+      });
     }
   } catch (error) {
-    // serve() closes its own resources when initial publication rejects before
-    // returning a handle. Propagate any independent startup or cleanup failure.
     if (error !== publicationCancelled) throw error;
   }
-  if (session.closing) return;
-
-  if (!readyContext) {
-    throw new Error(
-      `[evjs] Utoopack Session ${sessionId} completed serve() without reporting readiness.`,
-    );
-  }
-  postMessage({
-    type: "ready",
-    sessionId,
-    context: readyContext,
-    spaHistoryFallbackUpdated,
-  });
 }
 
 async function closeSession(sessionId: number): Promise<void> {
@@ -223,16 +153,7 @@ async function closeSession(sessionId: number): Promise<void> {
     );
   }
 
-  const errors = await rejections([
-    session.serverProject?.close(),
-    session.client?.close(),
-  ]);
-  if (errors.length) {
-    throw new AggregateError(
-      errors,
-      "[evjs] Failed to close Utoopack Session.",
-    );
-  }
+  await closeDevProjects(session);
   activeSession = undefined;
   postMessage({ type: "closed", sessionId });
 }
@@ -249,21 +170,6 @@ function publishBuild(
   }).finally(() => {
     session.publications.delete(buildId);
   });
-}
-
-function updateSpaHistoryFallback(
-  options: UtoopackDevWorkerSessionOptions,
-  context: DevServerReadyContext,
-): boolean {
-  const ruleIndex = options.spaHistoryFallbackRuleIndex;
-  if (ruleIndex === undefined) return false;
-  const rule = options.config.devServer?.proxy?.[ruleIndex];
-  if (!rule) return false;
-  const protocol = options.server.https ? "https" : "http";
-  const hostname =
-    context.hostname === "0.0.0.0" ? "localhost" : context.hostname;
-  rule.target = `${protocol}://${hostname}:${context.port}`;
-  return true;
 }
 
 function installPathRewriteBridges(

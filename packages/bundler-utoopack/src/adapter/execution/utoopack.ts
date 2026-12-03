@@ -19,13 +19,14 @@ export interface UtoopackProjectBuildContext
   changedTargets: ("client" | "server")[];
 }
 type ProjectServerOptions = StartServerOptions & {
+  onFatalError?(error: Error): void;
   onBuild?(context: UtoopackProjectBuildContext): Promise<void>;
 };
 
 type UtoopackBuildRuntime = Pick<typeof import("@utoo/pack"), "build"> & {
   moduleReferencesVersion?: number;
 };
-type UtoopackDevRuntime = {
+export type UtoopackDevRuntime = {
   moduleReferencesVersion?: number;
   devServerBuildPublicationVersion?: number;
   serve(

@@ -16,14 +16,12 @@ PPR fail during framework preflight.
 
 ## Development Native Ownership
 
-Utoopack development uses one long-lived native-owner Worker for the complete
-`ev dev` command. Ownership is intentionally split by lifetime:
-
-| Lifetime | Owner | Responsibility |
-| --- | --- | --- |
-| `ev dev` process | Framework host | Session protocol, function-valued proxy rewrites, and framework supervision. It does not load Utoopack's native binding. |
-| `ev dev` process | Native-owner Worker | Utoopack's native binding, process-global loader scheduler, loader-worker pool, and every sequential native Project. |
-| Immutable Session | Native-owner Worker | Embedded dev server, Projects, subscriptions, and their persistent-cache locks. These close before the next Session starts. |
+Development selects one owner for the native binding and loader scheduler.
+When Pack advertises embedded fatal error delivery and native Session close,
+the framework host owns the Projects. Build publications and function-valued
+proxy rewrites run directly, with ordinary promises providing backpressure.
+A matching native binding is required. Older versions run in one long-lived
+Worker and use acknowledged messages for publication and proxy callbacks.
 
 Pack runtimes advertising `devServerBuildPublicationVersion: 1` serve and
 publish a healthy full-stack Session from one Project. Older versions use
@@ -31,7 +29,7 @@ separate Projects. A first compilation diagnostic also uses the separate
 Projects so working pages can load while a server error is corrected.
 
 Session replacement awaits the embedded dev server's close handle and the
-server Project's shutdown inside the owner. The Worker then
+server Project's shutdown inside the owner. On older releases the Worker then
 remains idle for the next immutable Session. Owner startup failures, loader
 scheduler failures, unexpected exits, and shutdown timeouts are fail-stop; the
 host never creates a second native owner in the same process. Startup also

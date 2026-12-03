@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
+import { supportsEmbeddedDev } from "../src/adapter/development/embedded-dev-session.js";
 
 const execFileAsync = promisify(execFile);
 const harnessPath = fileURLToPath(
@@ -28,7 +29,9 @@ afterEach(async () => {
 });
 
 describe("Utoopack single native-owner Session replacement", () => {
-  it("replaces Projects in one Worker without loading the addon in the host", async () => {
+  it.each(
+    supportsEmbeddedDev() ? ["worker", "embedded"] : ["worker"],
+  )("replaces Projects using the %s owner", async (mode) => {
     const cwd = await fs.promises.mkdtemp(
       path.join(os.tmpdir(), "evjs-utoopack-native-owner-"),
     );
@@ -50,7 +53,7 @@ describe("Utoopack single native-owner Session replacement", () => {
 
     const { stdout } = await execFileAsync(
       process.execPath,
-      [harnessPath, cwd, loaderPath, String(port)],
+      [harnessPath, cwd, loaderPath, String(port), mode],
       {
         env: {
           ...process.env,
@@ -77,13 +80,14 @@ describe("Utoopack single native-owner Session replacement", () => {
       clientPublicationClosed: boolean;
     };
     expect(result).toMatchObject({
-      hostLoadedBinding: false,
+      hostLoadedBinding: mode === "embedded",
       buildModeRejected: true,
       serverPublicationClosed: true,
       serverSessionReused: true,
       clientPublicationClosed: true,
     });
-    expect(result.firstOwnerThreadId).toBeGreaterThan(0);
+    if (mode === "embedded") expect(result.firstOwnerThreadId).toBeUndefined();
+    else expect(result.firstOwnerThreadId).toBeGreaterThan(0);
     expect(result.secondOwnerThreadId).toBe(result.firstOwnerThreadId);
 
     const { stdout: hostPreloadStdout } = await execFileAsync(

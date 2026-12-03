@@ -37,8 +37,12 @@ import type { ConfigComplete } from "@utoo/pack";
 import { markUtoopackProcessForBuild } from "./development/dev-process-mode.js";
 import {
   startUtoopackDevWorker,
-  type UtoopackDevWorkerHandle,
+  type UtoopackDevSessionHandle,
 } from "./development/dev-worker-client.js";
+import {
+  startEmbeddedDev,
+  supportsEmbeddedDev,
+} from "./development/embedded-dev-session.js";
 import { runUtoopackBuild } from "./execution/utoopack.js";
 import { UtoopackManifestGenerator } from "./output/manifest-generator.js";
 import { assertSafeUtoopackCleanOutput } from "./output/output-paths.js";
@@ -197,7 +201,10 @@ async function startUtoopackDev(
   await assertSafeUtoopackCleanOutput(cwd, utoopackConfig, outputPaths);
   throwIfUtoopackDevAborted(signal);
 
-  const worker = startUtoopackDevWorker({
+  const startDev = supportsEmbeddedDev()
+    ? startEmbeddedDev
+    : startUtoopackDevWorker;
+  const session = startDev({
     cwd,
     config: utoopackConfig,
     onBuild(publication) {
@@ -224,7 +231,7 @@ async function startUtoopackDev(
   const controller = new UtoopackDevController({
     cwd,
     plan,
-    worker,
+    session,
     onBuildFacts: callbacks.onBuildFacts,
     onServerBundleReady: callbacks.onServerBundleReady,
     onServerBundleUnavailable: callbacks.onServerBundleUnavailable,
@@ -253,8 +260,8 @@ async function startUtoopackDev(
 
   try {
     const ready = await Promise.race([
-      worker.ready,
-      worker.failure,
+      session.ready,
+      session.failure,
       waitForAbort(signal),
     ]);
     if (middlewareEnabled) {
@@ -288,7 +295,7 @@ async function startUtoopackDev(
       logger.warn`Reserved client port ${internalPort} became unavailable during startup; Utoopack is listening on ${ready.port}.${fallbackStatus}`;
     }
 
-    worker.throwIfFailed();
+    session.throwIfFailed();
     return controller;
   } catch (error) {
     try {
@@ -390,7 +397,7 @@ class UtoopackDevController implements BundlerDevController {
     private readonly options: {
       cwd: string;
       plan: BuildPlan;
-      worker: UtoopackDevWorkerHandle;
+      session: UtoopackDevSessionHandle;
       onBuildFacts: BundlerDevContext<ConfigComplete>["callbacks"]["onBuildFacts"];
       onServerBundleReady: BundlerDevContext<ConfigComplete>["callbacks"]["onServerBundleReady"];
       onServerBundleUnavailable?: BundlerDevContext<ConfigComplete>["callbacks"]["onServerBundleUnavailable"];
@@ -400,7 +407,7 @@ class UtoopackDevController implements BundlerDevController {
       new Promise<void>((resolve) => {
         this.resolveClientFactsReady = resolve;
       }),
-      options.worker.failure,
+      options.session.failure,
       waitForAbort(this.closingController.signal),
     ]);
     void this.clientFactsReady.catch(() => {});
@@ -411,7 +418,7 @@ class UtoopackDevController implements BundlerDevController {
       this.rejectClientMiddlewareFailure = reject;
     });
     void clientMiddlewareFailure.catch(() => {});
-    this.done = Promise.race([options.worker.done, clientMiddlewareFailure]);
+    this.done = Promise.race([options.session.done, clientMiddlewareFailure]);
     void this.done.catch(() => {});
   }
 
@@ -449,7 +456,7 @@ class UtoopackDevController implements BundlerDevController {
         errors.push(error);
       }
       try {
-        await this.options.worker.close();
+        await this.options.session.close();
       } catch (error) {
         errors.push(error);
       }

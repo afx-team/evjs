@@ -45,8 +45,8 @@ interface UtoopackDevSessionRecord {
   readySettled: boolean;
   doneSettled: boolean;
   failureReason: unknown;
-  ready: Promise<UtoopackDevWorkerReadyContext>;
-  resolveReady(context: UtoopackDevWorkerReadyContext): void;
+  ready: Promise<UtoopackDevSessionReadyContext>;
+  resolveReady(context: UtoopackDevSessionReadyContext): void;
   rejectReady(error: unknown): void;
   done: Promise<void>;
   resolveDone(): void;
@@ -64,13 +64,13 @@ type NativeOwnerGlobal = typeof globalThis & {
   [PROCESS_NATIVE_OWNER_KEY]?: UtoopackNativeOwnerGlobalState;
 };
 
-export interface UtoopackDevWorkerReadyContext extends DevServerReadyContext {
+export interface UtoopackDevSessionReadyContext extends DevServerReadyContext {
   spaHistoryFallbackUpdated: boolean;
 }
 
-export interface UtoopackDevWorkerHandle {
-  ready: Promise<UtoopackDevWorkerReadyContext>;
-  /** Resolves when this Session closes; the native-owner Worker remains idle. */
+export interface UtoopackDevSessionHandle {
+  ready: Promise<UtoopackDevSessionReadyContext>;
+  /** Resolves when this Session closes and rejects on unexpected failure. */
   done: Promise<void>;
   /** Rejects on failure and remains pending after a successful Session close. */
   failure: Promise<never>;
@@ -88,7 +88,7 @@ export function startUtoopackDevWorker(
   options: UtoopackDevWorkerOptions,
   workerUrl = DEFAULT_NATIVE_OWNER_WORKER_URL,
   closeTimeoutMs = DEV_WORKER_CLOSE_TIMEOUT_MS,
-): UtoopackDevWorkerHandle {
+): UtoopackDevSessionHandle {
   if (workerUrl.href === DEFAULT_NATIVE_OWNER_WORKER_URL.href) {
     assertHostDoesNotOwnUtoopackBinding();
   }
@@ -193,7 +193,7 @@ class UtoopackNativeOwner {
   start(
     prepared: PreparedWorkerOptions,
     closeTimeoutMs: number,
-  ): UtoopackDevWorkerHandle {
+  ): UtoopackDevSessionHandle {
     this.throwIfFailed();
     if (this.activeSession) {
       throw new Error(
@@ -484,11 +484,11 @@ function createSessionRecord(
   prepared: PreparedWorkerOptions,
   closeTimeoutMs: number,
 ): UtoopackDevSessionRecord {
-  let resolveReady!: (context: UtoopackDevWorkerReadyContext) => void;
+  let resolveReady!: (context: UtoopackDevSessionReadyContext) => void;
   let rejectReady!: (error: unknown) => void;
   let resolveDone!: () => void;
   let rejectDone!: (error: unknown) => void;
-  const ready = new Promise<UtoopackDevWorkerReadyContext>(
+  const ready = new Promise<UtoopackDevSessionReadyContext>(
     (resolve, reject) => {
       resolveReady = resolve;
       rejectReady = reject;
@@ -591,9 +591,9 @@ function normalizeError(cause: unknown): Error {
 
 class UtoopackSessionCloseTimeoutError extends Error {}
 
-function waitForSessionClose(
+export function waitForSessionClose(
   done: Promise<void>,
-  timeoutMs: number,
+  timeoutMs = DEV_WORKER_CLOSE_TIMEOUT_MS,
 ): Promise<void> {
   let timeout: NodeJS.Timeout | undefined;
   const timeoutError = new UtoopackSessionCloseTimeoutError(
