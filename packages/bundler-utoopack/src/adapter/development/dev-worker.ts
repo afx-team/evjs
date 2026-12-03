@@ -50,6 +50,9 @@ let activeSession: ActiveSession | undefined;
 let ownerExiting = false;
 let runtime: UtoopackDevRuntime | undefined;
 let commandQueue: Promise<void> = Promise.resolve();
+const publicationCancelled = new Error(
+  "[evjs] Utoopack Session closed during build publication.",
+);
 
 void initializeOwner().catch((error: unknown) => failOwner(error));
 
@@ -91,9 +94,7 @@ function enqueueCommand(command: UtoopackDevWorkerCommand): void {
   if (command.type === "close" && activeSession?.id === command.sessionId) {
     activeSession.closing = true;
     for (const publication of activeSession.publications.values()) {
-      publication.reject(
-        new Error("[evjs] Utoopack Session closed during build publication."),
-      );
+      publication.reject(publicationCancelled);
     }
   }
   commandQueue = commandQueue
@@ -199,7 +200,13 @@ async function startSession(
   }
   // The client listener may bind before the full-stack publication writes the
   // canonical HTML. Only announce this Session after the server batch finishes.
-  if (!session.closing) await session.serverProject?.ready;
+  if (!session.closing) {
+    try {
+      await session.serverProject?.ready;
+    } catch (error) {
+      if (error !== publicationCancelled) throw error;
+    }
+  }
   if (session.closing) return;
 
   if (!readyContext) {
