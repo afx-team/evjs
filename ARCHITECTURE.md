@@ -266,7 +266,9 @@ The Utoopack client listens on a private loopback port. The Supervisor retains
 the public HTTP(S) listener across Session replacement and attaches each ready
 upstream with that Session's middleware. Retiring a Session closes its active
 HTTP and WebSocket connections. New requests get a temporary 503 until the next
-upstream attaches. The listener closes when the Supervisor stops or switches to
+upstream attaches. Visible development documents subscribe to the public
+listener's Session ID. They reload when a new Session attaches and release the
+event stream in the background. The listener closes when the Supervisor stops or switches to
 an adapter or TLS configuration that requires another listener.
 
 Shutdown keeps signal handlers and the process alive while the Supervisor

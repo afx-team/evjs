@@ -11,6 +11,7 @@ import path from "node:path";
 import type { Duplex } from "node:stream";
 import { getLogger } from "@logtape/logtape";
 import type { ClientDevMiddleware } from "../../../plugin/index.js";
+import { createDevSessionNotifications } from "./client-session-reload.js";
 
 const logger = getLogger(["evjs", "client-dev-middleware-server"]);
 
@@ -48,7 +49,7 @@ export interface StartClientDevMiddlewareServerOptions {
 type ClientDevSessionTarget = Omit<
   StartClientDevMiddlewareServerOptions,
   "port" | "tls"
->;
+> & { sessionId?: string };
 
 export interface DevClientListener extends ClientDevMiddlewareServerHandle {
   attach(target: ClientDevSessionTarget): () => void;
@@ -107,7 +108,7 @@ export async function resolveClientDevMiddlewareTlsCredentials(
 export async function startClientDevMiddlewareServer(
   options: StartClientDevMiddlewareServerOptions,
 ): Promise<ClientDevMiddlewareServerHandle> {
-  const listener = await startDevClientListener(options);
+  const listener = await startDevClientListener(options, false);
   try {
     listener.attach(options);
     return listener;
@@ -120,6 +121,7 @@ export async function startClientDevMiddlewareServer(
 /** The Supervisor keeps this public socket across immutable bundler Sessions. */
 export async function startDevClientListener(
   options: Pick<StartClientDevMiddlewareServerOptions, "port" | "tls">,
+  notifyBrowser = true,
 ): Promise<DevClientListener> {
   let origin = "";
   let target: ClientDevSessionTarget | undefined;
@@ -127,6 +129,10 @@ export async function startDevClientListener(
   let closing = false;
   let closePromise: Promise<void> | undefined;
   const upgradedSockets = new Set<Duplex>();
+  const sessionResponses = new Set<ServerResponse>();
+  const notifications = notifyBrowser
+    ? createDevSessionNotifications()
+    : undefined;
   let rejectFailure!: (error: unknown) => void;
   const failure = new Promise<never>((_resolve, reject) => {
     rejectFailure = reject;
@@ -137,6 +143,7 @@ export async function startDevClientListener(
     request: IncomingMessage,
     response: ServerResponse,
   ) => {
+    if (notifications?.handle(request, response)) return;
     const session = target;
     if (!session) {
       response.writeHead(503, {
@@ -146,6 +153,8 @@ export async function startDevClientListener(
       response.end("[evjs] Development session is starting.");
       return;
     }
+    sessionResponses.add(response);
+    response.once("close", () => sessionResponses.delete(response));
     const handling = session.middlewares.length
       ? runMiddlewareChain(
           session.middlewares,
@@ -236,11 +245,13 @@ export async function startDevClientListener(
         if (detachTarget !== detach) return;
         session.signal.removeEventListener("abort", detach);
         target = undefined;
+        notifications?.update();
         detachTarget = undefined;
-        server.closeAllConnections();
+        for (const response of sessionResponses) response.destroy();
         for (const socket of upgradedSockets) socket.destroy();
       };
       target = session;
+      notifications?.update(session.sessionId);
       detachTarget = detach;
       session.signal.addEventListener("abort", detach, { once: true });
       return detach;

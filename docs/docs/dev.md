@@ -150,8 +150,9 @@ certificate's subject alternative names.
 
 With Utoopack, adding a route or changing page configuration keeps the browser
 address while the development session restarts. Requests during the switch
-can briefly return 503. When the terminal reports the app is listening again,
-refresh an open tab to load the new route tree and reconnect HMR.
+can briefly return 503. Visible pages automatically reload once the new session
+is ready, then receive normal HMR updates. A background tab checks the session
+when you return to it.
 
 When an ordinary source edit restarts the server process, its public address
 stays available. Requests already being served have up to 10 seconds to finish;

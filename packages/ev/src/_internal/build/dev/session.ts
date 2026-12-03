@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -5,7 +6,10 @@ import type { BuildPlan, CoreGraph } from "@evjs/shared/manifest";
 import { getLogger } from "@logtape/logtape";
 import { execa } from "execa";
 import type { ResolvedFrameworkConfig } from "../../../config/index.js";
-import type { PluginSetupContext } from "../../../plugin/index.js";
+import type {
+  HtmlDocument,
+  PluginSetupContext,
+} from "../../../plugin/index.js";
 import type {
   BundlerAdapter,
   BundlerDevController,
@@ -33,6 +37,7 @@ import {
 } from "../plugins/lifecycle.js";
 import { DevApiProcessController } from "./api-process.js";
 import type { DevClientListener } from "./client-middleware-server.js";
+import { addDevSessionScript } from "./client-session-reload.js";
 import {
   API_READY_MARKER,
   type ApiProcess,
@@ -140,6 +145,17 @@ export async function startDevSession<TBundlerCfg>(
     options.pluginStates,
   );
 
+  const listener = options.clientListener;
+  const sessionId = randomUUID();
+  const outputHooks = listener
+    ? [
+        ...hooks,
+        {
+          transformHtml: (doc: HtmlDocument) =>
+            addDevSessionScript(doc, sessionId),
+        },
+      ]
+    : hooks;
   const expectedApiExits = new WeakSet<ApiProcess>();
   const apiProcessController = new DevApiProcessController<ApiProcess>({
     expectExit(process) {
@@ -328,7 +344,10 @@ export async function startDevSession<TBundlerCfg>(
       plan: options.plan,
       signal: abortController.signal,
       clientMiddlewares,
-      clientListener: options.clientListener,
+      clientListener: listener && {
+        origin: listener.origin,
+        attach: (target) => listener.attach({ ...target, sessionId }),
+      },
       addWatchFile(file) {
         if (closing) return;
         options.registerWatchFile(path.resolve(options.cwd, file));
@@ -354,7 +373,7 @@ export async function startDevSession<TBundlerCfg>(
                 plan: options.plan,
                 config: options.config,
                 cwd: options.cwd,
-                hooks,
+                hooks: outputHooks,
                 pluginCtx: pluginContext,
                 isRebuild,
               });
