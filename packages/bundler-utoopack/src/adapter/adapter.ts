@@ -35,14 +35,8 @@ import type { BuildPlan } from "@evjs/shared/manifest";
 import { getLogger } from "@logtape/logtape";
 import type { ConfigComplete } from "@utoo/pack";
 import { markUtoopackProcessForBuild } from "./development/dev-process-mode.js";
-import {
-  startUtoopackDevWorker,
-  type UtoopackDevSessionHandle,
-} from "./development/dev-worker-client.js";
-import {
-  startEmbeddedDev,
-  supportsEmbeddedDev,
-} from "./development/embedded-dev-session.js";
+import { startUtoopackDevSession } from "./development/dev-session.js";
+import type { UtoopackDevSessionHandle } from "./development/dev-worker-client.js";
 import { runUtoopackBuild } from "./execution/utoopack.js";
 import { UtoopackManifestGenerator } from "./output/manifest-generator.js";
 import { assertSafeUtoopackCleanOutput } from "./output/output-paths.js";
@@ -201,10 +195,7 @@ async function startUtoopackDev(
   await assertSafeUtoopackCleanOutput(cwd, utoopackConfig, outputPaths);
   throwIfUtoopackDevAborted(signal);
 
-  const startDev = supportsEmbeddedDev()
-    ? startEmbeddedDev
-    : startUtoopackDevWorker;
-  const session = startDev({
+  const session = startUtoopackDevSession({
     cwd,
     config: utoopackConfig,
     onBuild(publication) {

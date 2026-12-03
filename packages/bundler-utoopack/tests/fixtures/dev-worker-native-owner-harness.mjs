@@ -3,15 +3,15 @@ import { createRequire } from "node:module";
 import net from "node:net";
 import path from "node:path";
 import { markUtoopackProcessForBuild } from "../../esm/adapter/development/dev-process-mode.js";
+import { startUtoopackDevSession } from "../../esm/adapter/development/dev-session.js";
 import {
   __testing as ownerTesting,
   startUtoopackDevWorker,
 } from "../../esm/adapter/development/dev-worker-client.js";
-import { startEmbeddedDev } from "../../esm/adapter/development/embedded-dev-session.js";
 
 const [cwd, loaderPath, requestedPort, mode] = process.argv.slice(2);
 const startSession =
-  mode === "embedded" ? startEmbeddedDev : startUtoopackDevWorker;
+  mode === "embedded" ? startUtoopackDevSession : startUtoopackDevWorker;
 if (!cwd || !loaderPath || !requestedPort) {
   throw new Error("Native owner harness requires cwd, loader path, and port.");
 }

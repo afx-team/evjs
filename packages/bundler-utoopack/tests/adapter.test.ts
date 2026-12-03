@@ -43,8 +43,8 @@ const utoopackMock = vi.hoisted(() => ({
       ) => Promise<{ outputPath: string }>
     >(),
   markUtoopackProcessForBuild: vi.fn(),
-  workerClose: vi.fn(async () => {}),
-  startUtoopackDevWorker: vi.fn(
+  sessionClose: vi.fn(async () => {}),
+  startUtoopackDevSession: vi.fn(
     ({ config, server, onBuild, onServerError }: UtoopackDevWorkerOptions) => {
       let resolveReady!: (context: {
         port: number;
@@ -106,7 +106,7 @@ const utoopackMock = vi.hoisted(() => ({
         done: new Promise<void>(() => {}),
         failure: new Promise<never>(() => {}),
         throwIfFailed() {},
-        close: utoopackMock.workerClose,
+        close: utoopackMock.sessionClose,
       };
     },
   ),
@@ -206,8 +206,8 @@ const utoopackMock = vi.hoisted(() => ({
   })),
 }));
 
-vi.mock("../src/adapter/development/dev-worker-client.js", () => ({
-  startUtoopackDevWorker: utoopackMock.startUtoopackDevWorker,
+vi.mock("../src/adapter/development/dev-session.js", () => ({
+  startUtoopackDevSession: utoopackMock.startUtoopackDevSession,
 }));
 
 vi.mock("../src/adapter/development/dev-process-mode.js", () => ({
@@ -332,15 +332,15 @@ async function startDevFixture(
     html: () =>
       fs.promises.readFile(path.join(cwd, "dist/client/index.html"), "utf-8"),
     clientBuild: (isRebuild = true) =>
-      utoopackMock.startUtoopackDevWorker.mock.calls
+      utoopackMock.startUtoopackDevSession.mock.calls
         .at(-1)?.[0]
         .onBuild?.({ kind: "client", context: { clientPaths: [], isRebuild } }),
     serverBuild: (diagnostic?: string) =>
-      utoopackMock.startUtoopackDevWorker.mock.calls
+      utoopackMock.startUtoopackDevSession.mock.calls
         .at(-1)?.[0]
         .onBuild?.({ kind: "server", diagnostic }),
     projectBuild: (changedTargets: ("client" | "server")[]) =>
-      utoopackMock.startUtoopackDevWorker.mock.calls
+      utoopackMock.startUtoopackDevSession.mock.calls
         .at(-1)?.[0]
         .onBuild?.({ kind: "project", changedTargets }),
   };
@@ -386,8 +386,8 @@ afterEach(async () => {
   utoopackMock.deferInitialServerBuild = false;
   utoopackMock.deferInitialClientBuild = false;
   utoopackMock.analyze.mockReset();
-  utoopackMock.workerClose.mockClear();
-  utoopackMock.startUtoopackDevWorker.mockClear();
+  utoopackMock.sessionClose.mockClear();
+  utoopackMock.startUtoopackDevSession.mockClear();
   utoopackMock.markUtoopackProcessForBuild.mockClear();
   utoopackMock.requireUtoopack.mockClear();
   await Promise.all(
@@ -897,7 +897,7 @@ describe("utoopackAdapter dev", () => {
       ).resolves.toBe("handled by Utoopack middleware");
       expect(controller.origin).toBe(`http://localhost:${port}`);
       expect(origins).toEqual([controller.origin]);
-      const workerOptions = utoopackMock.startUtoopackDevWorker.mock.calls.at(
+      const workerOptions = utoopackMock.startUtoopackDevSession.mock.calls.at(
         -1,
       )?.[0] as { server: { https: boolean; port: number } } | undefined;
       expect(workerOptions?.server.https).toBe(false);
@@ -927,7 +927,7 @@ describe("utoopackAdapter dev", () => {
       hooks: [],
     });
 
-    const publishing = utoopackMock.startUtoopackDevWorker.mock.calls
+    const publishing = utoopackMock.startUtoopackDevSession.mock.calls
       .at(-1)?.[0]
       .onBuild?.({ kind: "server" });
     const rejected = expect(publishing).rejects.toThrow("aborted");
@@ -943,7 +943,7 @@ describe("utoopackAdapter dev", () => {
       ]),
     ).resolves.toBeUndefined();
     await rejected;
-    expect(utoopackMock.workerClose).toHaveBeenCalledOnce();
+    expect(utoopackMock.sessionClose).toHaveBeenCalledOnce();
   });
 
   it("publishes completed server endpoint builds even when stats stay unchanged", async () => {
@@ -998,7 +998,7 @@ describe("utoopackAdapter dev", () => {
         },
       });
       const onServerBuild =
-        utoopackMock.startUtoopackDevWorker.mock.calls.at(-1)?.[0].onBuild;
+        utoopackMock.startUtoopackDevSession.mock.calls.at(-1)?.[0].onBuild;
       if (!onServerBuild) throw new Error("Expected a server build callback.");
       const statsPath = path.join(cwd, "dist/server/stats.json");
       const statsBefore = await fs.promises.stat(statsPath, { bigint: true });
@@ -1140,8 +1140,8 @@ describe("utoopackAdapter dev", () => {
     };
 
     const originalStart =
-      utoopackMock.startUtoopackDevWorker.getMockImplementation();
-    utoopackMock.startUtoopackDevWorker.mockImplementationOnce(() => ({
+      utoopackMock.startUtoopackDevSession.getMockImplementation();
+    utoopackMock.startUtoopackDevSession.mockImplementationOnce(() => ({
       ready: Promise.resolve({
         port: upstreamAddress.port,
         hostname: "127.0.0.1",
@@ -1151,7 +1151,7 @@ describe("utoopackAdapter dev", () => {
       done: new Promise<void>(() => {}),
       failure: new Promise<never>(() => {}),
       throwIfFailed() {},
-      close: utoopackMock.workerClose,
+      close: utoopackMock.sessionClose,
     }));
 
     const controller = await utoopackAdapter.dev({
@@ -1182,7 +1182,7 @@ describe("utoopackAdapter dev", () => {
       ]);
     } finally {
       if (originalStart) {
-        utoopackMock.startUtoopackDevWorker.mockImplementation(originalStart);
+        utoopackMock.startUtoopackDevSession.mockImplementation(originalStart);
       }
       await controller.close();
       await new Promise<void>((resolve) => upstream.close(() => resolve()));
