@@ -1,0 +1,48 @@
+packages/ev/src/_internal/build/dev/supervisor.ts
+  s_b28cb6bbe1b3ac::t_faaee9bba1bc5e 580-598
+packages/ev/src/_internal/build/dev/spa-pages.ts
+  s_b28cb6bbe1b3ac::t_faaee9bba1bc5e 51-58,62-66,70-94,101-108,120-124
+packages/ev/src/_internal/build/bundler/contracts.ts
+  s_b28cb6bbe1b3ac::t_faaee9bba1bc5e 228-231
+packages/ev/src/_internal/build/dev/client-middleware-server.ts
+  s_b28cb6bbe1b3ac::t_faaee9bba1bc5e 240-241
+packages/ev/tests/dev-supervisor.test.ts
+  s_b28cb6bbe1b3ac::t_faaee9bba1bc5e 882-885,895-899,901-904,907-912,914-917,922-925,928-931
+ARCHITECTURE.md
+  s_b28cb6bbe1b3ac::t_3892e736096780 260-268,326
+packages/ev/src/_internal/build/dev/revision.ts
+  s_b28cb6bbe1b3ac::t_faaee9bba1bc5e 267-273
+docs/docs/dev.md
+  s_b28cb6bbe1b3ac::t_3892e736096780 151-156
+packages/ev/src/config/resolution.ts
+  s_b28cb6bbe1b3ac::t_f340ce8b5c4008 1159,1161-1162
+  s_b28cb6bbe1b3ac::t_faaee9bba1bc5e 709-712
+packages/ev/src/_internal/build/dev/session.ts
+  s_b28cb6bbe1b3ac::t_fa94e14c59d715 110-111
+  s_b28cb6bbe1b3ac::t_17deccf95b84f9 398,453-458,488
+  s_b28cb6bbe1b3ac::t_faaee9bba1bc5e 56-59,75-78,136-147,233-237,402-412,422-424,441-446,470-471,483-485,521-523,532-537,595-603,605-617,622-625
+CONTRIBUTING.md
+  s_b28cb6bbe1b3ac::t_4697a9ab6734ee 186-190
+packages/ev/src/_internal/build/dev/server-gateway.ts
+  s_b28cb6bbe1b3ac::t_faaee9bba1bc5e 102-103
+docs/i18n/zh-Hans/docusaurus-plugin-content-docs/current/dev.md
+  s_b28cb6bbe1b3ac::t_3892e736096780 132
+packages/ev/tests/package-surface.test.ts
+  s_b28cb6bbe1b3ac::t_fa94e14c59d715 1122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a3ea42010eb5796c97db4ce3755965decf61fd4c",
+  "prompts": {},
+  "sessions": {
+    "s_b28cb6bbe1b3ac": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a37-0011-7703-b289-13a9c60cfa88",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}
