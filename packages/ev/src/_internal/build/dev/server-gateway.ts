@@ -18,6 +18,8 @@ export interface DevServerGateway {
   readonly failure: Promise<never>;
   /** Block admission, drain responses, then end any left after the grace period. */
   suspend(): Promise<void>;
+  /** Hold new requests during a runtime metadata update, preserving active streams. */
+  holdRequests(): () => void;
   resume(): void;
   /** Fail queued and future requests until a successful resume. */
   fail(error: unknown): void;
@@ -97,7 +99,7 @@ export async function startDevServerGateway(
   );
   options.signal.throwIfAborted();
 
-  let state: "suspended" | "ready" | "failed" | "closed" = "suspended";
+  let state: "suspended" | "holding" | "ready" | "failed" | "closed" = "suspended";
   let unavailableReason: unknown;
   let upstreamPort = 0;
   let closePromise: Promise<void> | undefined;
@@ -475,6 +477,15 @@ export async function startDevServerGateway(
       failure,
       fail,
       close,
+      holdRequests() {
+        if (state !== "ready") return () => {};
+        state = "holding";
+        return () => {
+          if (state !== "holding") return;
+          state = "ready";
+          for (const exchange of pending) exchange.forward();
+        };
+      },
       suspend() {
         if (state === "closed") {
           return Promise.reject(

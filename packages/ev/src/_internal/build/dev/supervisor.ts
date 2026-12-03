@@ -37,6 +37,7 @@ import {
 } from "./runtime.js";
 import type { DevSession } from "./session.js";
 import { startDevSession } from "./session.js";
+import { selectDevSpaPageChange } from "./spa-pages.js";
 import {
   type CapturedWatchInputSnapshot,
   captureWatchInputSnapshot,
@@ -76,7 +77,7 @@ export interface DevSupervisorOptions<TBundlerCfg> {
 interface ActiveDevState<TBundlerCfg> {
   readonly fingerprint: string;
   readonly revision: PreparedDevRevision<TBundlerCfg>;
-  readonly session: DevSession;
+  readonly session: DevSession<TBundlerCfg>;
   readonly sessionWatchFiles: Set<string>;
 }
 
@@ -117,10 +118,10 @@ export async function runDevSupervisor<TBundlerCfg>(
   let stopPromise: Promise<void> | undefined;
   let fatalError: unknown;
   let shortcutBinding: ActiveShortcutBinding | undefined;
-  let shortcutOwnerSession: DevSession | undefined;
+  let shortcutOwnerSession: DevSession<TBundlerCfg> | undefined;
   const pendingShortcutActions = new Set<Promise<void>>();
   const shortcutContributions = new WeakMap<
-    DevSession,
+    DevSession<TBundlerCfg>,
     Promise<PluginCliShortcut[]>
   >();
   let settleCompletion!: () => void;
@@ -575,7 +576,21 @@ export async function runDevSupervisor<TBundlerCfg>(
           };
           continue;
         }
-        await switchSession(prepared);
+        const current = active;
+        const pageChange = current && selectDevSpaPageChange(current.revision, prepared);
+        if (current && pageChange && await current.session.refreshSpaPages(prepared, pageChange, () =>
+          publishFrameworkRevision({
+            cwd: options.cwd,
+            generatedIR: pageChange.generatedIR,
+            graph: prepared.graph,
+            syncRouteTypes: true,
+          }),
+        )) {
+          active = { ...current, revision: prepared, fingerprint: prepared.semanticFingerprint };
+          retainedFailedDependencies.clear();
+          continue;
+        }
+        if (!stopping) await switchSession(prepared);
       }
     } finally {
       reconcileRunning = false;

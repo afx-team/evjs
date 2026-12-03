@@ -38,6 +38,8 @@ import {
 import { DevApiProcessController } from "./api-process.js";
 import type { DevClientListener } from "./client-middleware-server.js";
 import { addDevSessionScript } from "./client-session-reload.js";
+import type { PreparedDevRevision } from "./revision.js";
+import { type DevSpaPageChange, hasCompiledSpaPageChange } from "./spa-pages.js";
 import {
   API_READY_MARKER,
   type ApiProcess,
@@ -76,11 +78,16 @@ export interface StartDevSessionOptions<TBundlerCfg> {
   readonly registerWatchFile: (file: string) => void;
 }
 
-export interface DevSession {
+export interface DevSession<T = unknown> {
   readonly done: Promise<void>;
   readonly origin: string;
   /** Notify this active Session's plugins that its client listener is ready. */
   activate(): Promise<void>;
+  refreshSpaPages(
+    revision: PreparedDevRevision<T>,
+    change: DevSpaPageChange,
+    publish: () => Promise<void>,
+  ): Promise<boolean>;
   close(): Promise<void>;
 }
 
@@ -99,7 +106,7 @@ interface DevApiRuntimeState<TBundlerCfg> {
  */
 export async function startDevSession<TBundlerCfg>(
   options: StartDevSessionOptions<TBundlerCfg>,
-): Promise<DevSession> {
+): Promise<DevSession<TBundlerCfg>> {
   const abortController = new AbortController();
   let closing = false;
   let closed = false;
@@ -114,6 +121,19 @@ export async function startDevSession<TBundlerCfg>(
   let unregisterDistExitCleanup = () => {};
   let pluginContextRetired = false;
   let activationPromise: Promise<void> | undefined;
+  const canRefreshSpaPages =
+    options.bundler.capabilities.dev?.spaPageChanges === true &&
+    options.config.routing?.mode === "spa" &&
+    options.config.plugins.length === 0 &&
+    options.graph.serverFunctions.length === 0 &&
+    Object.values(options.graph.pages).every((page) => page.render === "csr");
+  let snapshot: Pick<StartDevSessionOptions<TBundlerCfg>, "graph" | "plan" | "config"> = options;
+  let pageChange: {
+    revision: PreparedDevRevision<TBundlerCfg>;
+    change: DevSpaPageChange;
+    settle: (accepted: boolean) => void;
+    claim: () => void;
+  } | undefined;
 
   const installedPluginIds = new Set(
     options.config.plugins.map((plugin) => plugin.id),
@@ -146,7 +166,7 @@ export async function startDevSession<TBundlerCfg>(
   );
 
   const listener = options.clientListener;
-  const sessionId = randomUUID();
+  let sessionId: string = randomUUID();
   const outputHooks = listener
     ? [
         ...hooks,
@@ -199,6 +219,9 @@ export async function startDevSession<TBundlerCfg>(
         `globalThis.__EVJS_DEV_PAGE_RENDER_PROXY_HEADER__ = ${JSON.stringify(DEV_PAGE_RENDER_PROXY_HEADER)};`,
         `const serverDir = path.dirname(${JSON.stringify(serverBundlePath)});`,
         `globalThis.__EVJS_SERVER_MODULE_LOADER__ = async (asset) => { const mod = await import(pathToFileURL(path.resolve(serverDir, asset)).href); const nested = mod && typeof mod.default === "object" ? mod.default : undefined; return nested && ("default" in nested || "render" in nested) ? nested : mod; };`,
+        ...(canRefreshSpaPages ? [
+          'process.on("message", message => { if (message?.type === "evjs-page-runtime") { globalThis.__EVJS_FRAMEWORK_RUNTIME__ = message.runtime; process.send({ type: "evjs-page-runtime-ready", id: message.id }); } });',
+        ] : []),
         `const serverModule = await import(${JSON.stringify(pathToFileURL(serverBundlePath).href)});`,
         `const handler = serverModule.default?.default ?? serverModule.default ?? serverModule;`,
         `const { serve } = require("@evjs/ev/_internal/server/node");`,
@@ -226,6 +249,7 @@ export async function startDevSession<TBundlerCfg>(
         }
         const child = execa("node", [bootstrapPath], {
           stdio: ["inherit", "pipe", "pipe"],
+          ipc: canRefreshSpaPages,
           env: { ...process.env, NODE_ENV: "development" },
         });
         forwardApiOutput(child);
@@ -256,6 +280,7 @@ export async function startDevSession<TBundlerCfg>(
     closePromise ??= (async () => {
       if (closed) return;
       closing = true;
+      pageChange?.settle(false);
       abortController.abort();
       pluginContextRetired = true;
       const errors: unknown[] = [];
@@ -353,40 +378,65 @@ export async function startDevSession<TBundlerCfg>(
         options.registerWatchFile(path.resolve(options.cwd, file));
       },
       callbacks: {
-        onBuildFacts(bundlerFacts, { isRebuild }) {
+        onBuildFacts(bundlerFacts, { isRebuild, clientOutputLocked }) {
           if (closing || abortController.signal.aborted) {
             return Promise.resolve("discarded" as const);
           }
           const cycle = outputQueue.then(async () => {
             if (closing || abortController.signal.aborted) return;
+            const pending = pageChange;
+            const accepted = clientOutputLocked && pending && await hasCompiledSpaPageChange(
+              path.resolve(options.cwd, snapshot.plan.output.clientDir),
+              bundlerFacts,
+              pending.change,
+            ) && pending === pageChange ? pending : undefined;
+            accepted?.claim();
+            const next = accepted?.revision ?? snapshot;
             const outputSnapshot = await createFrameworkOutputSnapshot(
               options.cwd,
-              [options.plan],
+              [next.plan],
             );
             let linkedOutput: Awaited<
               ReturnType<typeof linkAndEmitBuildOutput<TBundlerCfg>>
             >;
+            const releaseApi = accepted ? apiGateway?.holdRequests() : undefined;
+            const previousId = sessionId;
+            if (accepted) sessionId = accepted.change.marker;
             try {
               linkedOutput = await linkAndEmitBuildOutput({
                 bundlerFacts,
-                graph: options.graph,
-                plan: options.plan,
-                config: options.config,
+                graph: next.graph,
+                plan: next.plan,
+                config: next.config,
                 cwd: options.cwd,
                 hooks: outputHooks,
                 pluginCtx: pluginContext,
                 isRebuild,
               });
+              if (accepted && !closing) {
+                const child = apiProcessController.process;
+                if (child) {
+                  await notifyApiPageRuntime(child, accepted.change.marker, linkedOutput.frameworkRuntime, abortController.signal);
+                }
+                snapshot = next;
+              }
             } catch (error) {
+              sessionId = previousId;
+              if (accepted && !closing) apiGateway?.fail(error);
+              accepted?.settle(false);
               return rethrowAfterCleanup(
                 error,
                 () => outputSnapshot.restore(),
                 "[evjs] Framework output cycle failed and canonical output rollback also failed.",
               );
+            } finally {
+              releaseApi?.();
             }
             outputSnapshot.commit();
             frameworkRuntime = linkedOutput.frameworkRuntime;
             serverEntry = linkedOutput.output.server.entry;
+            if (accepted && !closing) listener?.refreshDocument(sessionId, abortController.signal);
+            accepted?.settle(!closing);
             await runAfterBuildHooks(
               hooks,
               createBuildResult(linkedOutput.output, isRebuild, {
@@ -397,7 +447,7 @@ export async function startDevSession<TBundlerCfg>(
           });
           outputQueue = cycle.then(
             () => undefined,
-            () => undefined,
+            () => { pageChange?.settle(false); },
           );
           return cycle.then(() =>
             closing || abortController.signal.aborted
@@ -408,9 +458,9 @@ export async function startDevSession<TBundlerCfg>(
         async onServerBundleReady() {
           if (closing || abortController.signal.aborted) return;
           const state: DevApiRuntimeState<TBundlerCfg> = {
-            config: options.config,
+            config: snapshot.config,
             frameworkRuntime,
-            plan: options.plan,
+            plan: snapshot.plan,
             serverEntry,
           };
           const cycle = apiQueue.then(() => restartApiServer(state));
@@ -430,6 +480,32 @@ export async function startDevSession<TBundlerCfg>(
     )}`;
 
     return {
+      async refreshSpaPages(revision, change, publish) {
+        if (closing || pageChange) return false;
+        let settle!: (accepted: boolean) => void;
+        const accepted = new Promise<boolean>((resolve) => { settle = resolve; });
+        let timeout: ReturnType<typeof setTimeout> | undefined;
+        const stage = outputQueue.then(async () => {
+          if (closing) return;
+          await publish();
+          timeout = setTimeout(() => {
+            pageChange = undefined;
+            settle(false);
+          }, 2_000);
+          pageChange = { revision, change, settle, claim: () => clearTimeout(timeout) };
+        });
+        outputQueue = stage.catch(() => {});
+        await stage;
+        if (closing) return false;
+        // An unsupported compiler or a newly broken page must still reach
+        // the normal Session replacement and its diagnostics.
+        try {
+          return await accepted;
+        } finally {
+          clearTimeout(timeout);
+          pageChange = undefined;
+        }
+      },
       get done() {
         const done = controller?.done ?? Promise.resolve();
         return apiGateway ? Promise.race([done, apiGateway.failure]) : done;
@@ -456,6 +532,34 @@ export async function startDevSession<TBundlerCfg>(
       "[evjs] Dev session startup failed and cleanup also failed.",
     );
   }
+}
+
+function notifyApiPageRuntime(
+  child: ApiProcess,
+  id: string,
+  runtime: ReturnType<typeof createFrameworkRuntime>,
+  signal: AbortSignal,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const finish = (error?: Error) => {
+      clearTimeout(timeout);
+      child.off("message", message);
+      child.off("exit", cancel);
+      signal.removeEventListener("abort", cancel);
+      if (error) reject(error);
+      else resolve();
+    };
+    const message = (value: unknown) => {
+      if (value && typeof value === "object" && "type" in value && value.type === "evjs-page-runtime-ready" && "id" in value && value.id === id) finish();
+    };
+    const cancel = () => finish(new Error("[evjs] API process closed during SPA route publication."));
+    const timeout = setTimeout(() => finish(new Error("[evjs] API process did not acknowledge the SPA route update.")), 2_000);
+    child.on("message", message);
+    child.once("exit", cancel);
+    signal.addEventListener("abort", cancel, { once: true });
+    if (signal.aborted || !child.connected || !child.send) cancel();
+    else child.send({ type: "evjs-page-runtime", id, runtime }, (error) => { if (error) finish(error); });
+  });
 }
 
 function formatDevServerReady(

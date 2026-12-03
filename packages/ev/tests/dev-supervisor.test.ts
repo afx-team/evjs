@@ -874,6 +874,45 @@ describe("immutable dev supervisor", { timeout: 15_000 }, () => {
     }
   });
 
+  it("accepts a SPA topology only after its marked browser entry is published", async () => {
+    const cwd = await createProject({ page: true });
+    const controlled = createControlledBundler();
+    const bundler = {
+      ...controlled.adapter,
+      capabilities: { ...capabilities, dev: { clientMiddleware: false, spaPageChanges: true } },
+    };
+    const run = dev({ routing: { mode: "spa" } }, { cwd, bundler });
+    try {
+      await vi.waitFor(() => expect(controlled.starts).toHaveLength(1));
+      const context = controlled.starts[0];
+      if (!context) throw new Error("Missing dev context");
+      const clientDir = path.join(cwd, context.plan.output.clientDir);
+      await fs.mkdir(clientDir, { recursive: true });
+      const entry = path.join(clientDir, "main.js");
+      const html = () => fs.readFile(path.join(clientDir, "index.html"), "utf8");
+      const facts = { clientEntryAssets: { main: { js: ["main.js"], css: [] } } };
+      await fs.writeFile(entry, "// previous compilation");
+      await context.callbacks.onBuildFacts(facts, { isRebuild: false, clientOutputLocked: true });
+      const dir = path.join(cwd, "src/pages/extra");
+      await fs.mkdir(dir);
+      await fs.writeFile(path.join(dir, "page.tsx"), "export default function Extra(){return null}");
+      const source = () => fs.readFile(path.join(cwd, ".ev/entries/main.ts"), "utf8");
+      await expect.poll(source).toContain("evjs-page-revision-");
+      await context.callbacks.onBuildFacts(facts, { isRebuild: true, clientOutputLocked: true });
+      expect(await html()).not.toContain('"/extra"');
+      await fs.writeFile(entry, await source());
+      await context.callbacks.onBuildFacts(facts, { isRebuild: true });
+      expect(await html()).not.toContain('"/extra"');
+      await context.callbacks.onBuildFacts(facts, { isRebuild: true, clientOutputLocked: true });
+      expect(await html()).toContain('"/extra"');
+      expect(controlled.starts).toHaveLength(1);
+      await fs.writeFile(path.join(dir, "page.config.ts"), 'export default { render: "ssr" };');
+      await vi.waitFor(() => expect(controlled.starts).toHaveLength(2));
+    } finally {
+      await stopDev(run);
+    }
+  });
+
   it("publishes the replacement IR after closing the old controller and before starting the new one", async () => {
     const cwd = await createProject();
     const configFile = path.join(cwd, "dev-config.json");

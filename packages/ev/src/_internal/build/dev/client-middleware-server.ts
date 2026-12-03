@@ -53,6 +53,7 @@ type ClientDevSessionTarget = Omit<
 
 export interface DevClientListener extends ClientDevMiddlewareServerHandle {
   attach(target: ClientDevSessionTarget): () => void;
+  refreshDocument(id: string, signal: AbortSignal): void;
 }
 
 /** Reserve a best-effort loopback port for a bundler's private listener. */
@@ -235,6 +236,9 @@ export async function startDevClientListener(
     origin,
     failure,
     close,
+    refreshDocument(id, signal) {
+      if (target?.signal === signal && !signal.aborted) notifications?.update(id);
+    },
     attach(session) {
       if (closing || target || session.signal.aborted) {
         throw new Error(

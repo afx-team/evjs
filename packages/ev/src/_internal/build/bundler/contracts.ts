@@ -225,7 +225,7 @@ export interface BundlerDevContext<TBundlerCfg = unknown>
      */
     onBuildFacts: (
       facts: BundlerBuildFacts,
-      options: { readonly isRebuild: boolean },
+      options: { readonly isRebuild: boolean; readonly clientOutputLocked?: boolean },
     ) => Promise<BundlerBuildFactsDisposition>;
     /** Notify the framework that this session's server bundle is ready. */
     onServerBundleReady: () => Promise<void>;
@@ -253,6 +253,8 @@ export interface BundlerCapabilities {
   dev?: {
     /** Mount Node middleware before the adapter's client HTML fallback. */
     clientMiddleware: boolean;
+    /** Client-only SPA route edits keep compiler inputs and proxies equivalent. */
+    spaPageChanges?: boolean;
   };
 }
 
