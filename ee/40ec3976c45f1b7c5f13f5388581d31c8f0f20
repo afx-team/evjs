@@ -1,0 +1,28 @@
+docs/i18n/zh-Hans/docusaurus-plugin-content-docs/current/dev.md
+  s_b28cb6bbe1b3ac::t_aed96c4f422db2 132-134
+docs/docs/dev.md
+  s_b28cb6bbe1b3ac::t_aed96c4f422db2 155-163
+packages/ev/tests/dev-server-gateway.test.ts
+  s_b28cb6bbe1b3ac::t_380bec6304eb5c 121-123,130-132
+  s_b28cb6bbe1b3ac::t_60d8b607d3a22b 6,88-90,93,101-120,124-129,133-139,221-222,230,364,376-377,441
+packages/ev/src/_internal/build/dev/server-gateway.ts
+  s_b28cb6bbe1b3ac::t_380bec6304eb5c 510-514
+  s_b28cb6bbe1b3ac::t_340ec7ad0da581 23,46,107,419-423,428-438,453,504,508-509,515
+  s_b28cb6bbe1b3ac::t_68ca08b74953a4 516,518-520,529
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ee40ec3976c45f1b7c5f13f5388581d31c8f0f20",
+  "prompts": {},
+  "sessions": {
+    "s_b28cb6bbe1b3ac": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a37-0011-7703-b289-13a9c60cfa88",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}
