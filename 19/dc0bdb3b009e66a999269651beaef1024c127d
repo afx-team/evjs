@@ -1,0 +1,27 @@
+packages/bundler-utoopack/src/adapter/development/dev-session.ts
+  s_b28cb6bbe1b3ac::t_3fd7d814584817 6-9
+  s_b28cb6bbe1b3ac::t_51a4c9868a52f5 1-5,10-17
+packages/bundler-utoopack/tests/adapter.test.ts
+  s_b28cb6bbe1b3ac::t_6293a97770d3a3 46-47,109,209-210,335,339,343,389-390,900,930,946,1001,1143-1144,1154,1185
+packages/bundler-utoopack/tests/fixtures/dev-worker-native-owner-harness.mjs
+  s_b28cb6bbe1b3ac::t_51a4c9868a52f5 14
+  s_b28cb6bbe1b3ac::t_3fd7d814584817 6
+packages/bundler-utoopack/src/adapter/adapter.ts
+  s_b28cb6bbe1b3ac::t_51a4c9868a52f5 38-39,198
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "19dc0bdb3b009e66a999269651beaef1024c127d",
+  "prompts": {},
+  "sessions": {
+    "s_b28cb6bbe1b3ac": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a37-0011-7703-b289-13a9c60cfa88",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}
