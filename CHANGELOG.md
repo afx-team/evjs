@@ -26,9 +26,10 @@ All notable changes to evjs are documented here. Releases follow [Semantic Versi
 
 ### Dependencies
 
-- Require `@utoo/pack` 1.6.6 or newer in the default bundler adapter and use its
-  published module-reference configuration types. Browser module references
-  continue to validate the capability of the loaded native binding.
+- Update the default bundler adapter to `@utoo/pack@^1.6.13`. By default,
+  `ev dev` builds the client and server together in one Utoopack Project.
+  The adapter uses Pack's published module-reference configuration types and
+  checks the loaded native binding for browser module-reference support.
 
 ### Bug Fixes
 

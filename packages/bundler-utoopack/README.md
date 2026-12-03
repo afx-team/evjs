@@ -5,7 +5,7 @@ The default utoopack (`@utoo/pack`) bundler adapter for the evjs framework.
 This package exports `utoopackAdapter`, which implements the `BundlerAdapter`
 interface for `ev build` and `ev dev`.
 
-The adapter requires `@utoo/pack` 1.6.6 or newer. Plugin-contributed browser
+The adapter requires `@utoo/pack@^1.6.13`. Plugin-contributed browser
 module references also check the loaded native binding's capability at runtime.
 
 The adapter integrates with Utoopack's programmatic API, compiles the concrete
@@ -16,12 +16,11 @@ PPR fail during framework preflight.
 
 ## Development Native Ownership
 
-Development selects one owner for the native binding and loader scheduler.
-When Pack advertises embedded fatal error delivery and native Session close,
-the framework host owns the Projects. Build publications and function-valued
+With Pack 1.6.13 and its matching native binding, the framework host owns
+the Projects and loader scheduler. Build publications and function-valued
 proxy rewrites run directly, with ordinary promises providing backpressure.
-A matching native binding is required. Older versions run in one long-lived
-Worker and use acknowledged messages for publication and proxy callbacks.
+Pack runtimes without embedded Session support run in one long-lived Worker
+and use acknowledged messages for publication and proxy callbacks.
 
 Pack runtimes advertising `devServerBuildPublicationVersion: 1` serve and
 publish a healthy full-stack Session from one Project. Older versions use

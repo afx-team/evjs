@@ -4,6 +4,7 @@
  */
 import type {
   ConfigComplete,
+  DevServerBuildContext,
   DevServerClientBuildContext,
   DevServerHandle,
   StartServerOptions,
@@ -11,17 +12,6 @@ import type {
 import { assertUtoopackModuleReferenceSupport } from "../config/module-references.js";
 
 export type UtoopackClientBuildContext = DevServerClientBuildContext;
-
-// Older supported Pack releases expose only onClientBuild.
-export interface UtoopackProjectBuildContext
-  extends DevServerClientBuildContext {
-  revision: number;
-  changedTargets: ("client" | "server")[];
-}
-type ProjectServerOptions = StartServerOptions & {
-  onFatalError?(error: Error): void;
-  onBuild?(context: UtoopackProjectBuildContext): Promise<void>;
-};
 
 type UtoopackBuildRuntime = Pick<typeof import("@utoo/pack"), "build"> & {
   moduleReferencesVersion?: number;
@@ -50,7 +40,7 @@ export function runUtoopackDevServer(
   runtime: UtoopackDevRuntime,
   config: ConfigComplete,
   projectPath: string,
-  serverOptions: ProjectServerOptions,
+  serverOptions: StartServerOptions,
 ): Promise<Pick<DevServerHandle, "close">> {
   assertUtoopackModuleReferenceSupport(runtime, config);
   return runtime
@@ -77,7 +67,7 @@ export async function tryRunUtoopackMixedProject(
   config: ConfigComplete,
   projectPath: string,
   serverOptions: StartServerOptions,
-  publish: (context: UtoopackProjectBuildContext) => Promise<void>,
+  publish: (context: DevServerBuildContext) => Promise<void>,
 ): Promise<Pick<DevServerHandle, "close"> | undefined> {
   if (!config.server?.entry || runtime.devServerBuildPublicationVersion !== 1) {
     return undefined;

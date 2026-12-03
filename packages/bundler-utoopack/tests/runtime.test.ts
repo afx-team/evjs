@@ -1,4 +1,4 @@
-import type { ConfigComplete } from "@utoo/pack";
+import type { ConfigComplete, DevServerBuildContext } from "@utoo/pack";
 import { describe, expect, it, vi } from "vitest";
 import type { UtoopackModuleReferenceConfig } from "../src/adapter/config/module-references.js";
 import {
@@ -160,7 +160,8 @@ describe("Utoopack runtime invocation", () => {
           isRebuild: false,
           revision: 1,
           changedTargets: ["client", "server"],
-        });
+          signal: new AbortController().signal,
+        } satisfies DevServerBuildContext);
       });
     const run = () =>
       tryRunUtoopackMixedProject(
