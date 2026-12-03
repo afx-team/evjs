@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { createRequire } from "node:module";
 import path from "node:path";
 import {
   getPageRouteParamSegmentValidationError,
@@ -297,14 +298,21 @@ export async function createCoreGraph(
     options.onSourceDependency,
   );
   validateCoreGraphPageContracts(graph, diagnostics);
-  const eagerPageIds = await diagnosePageModuleRouteLifecycleExports(
-    graph,
-    cwd,
-    sourceCache,
-    diagnostics,
-    options.beforeSourceRead,
-    options.onSourceDependency,
-  );
+  const automaticSplit =
+    options.mode === "production" &&
+    config.routing?.mode === "spa" &&
+    config.routing.lazyRoutes === undefined;
+  const { eagerPageIds, autoLazyPageIds } =
+    await diagnosePageModuleRouteLifecycleExports(
+      graph,
+      cwd,
+      sourceCache,
+      diagnostics,
+      automaticSplit,
+      options.resolve?.alias,
+      options.beforeSourceRead,
+      options.onSourceDependency,
+    );
   const pluginSettings =
     options.pluginSettings ?? collectPluginSettingsRegistry([]);
   graph = applyPluginSettings(graph, pluginSettings, {
@@ -319,6 +327,7 @@ export async function createCoreGraph(
     diagnostics,
     fileDependencies: [...fileDependencies].sort(),
     ...(eagerPageIds.length > 0 ? { eagerPageIds } : {}),
+    ...(autoLazyPageIds.length > 0 ? { autoLazyPageIds } : {}),
   };
 }
 
@@ -495,10 +504,15 @@ async function diagnosePageModuleRouteLifecycleExports(
   cwd: string,
   sourceCache: Map<string, string>,
   diagnostics: Diagnostic[],
+  automaticSplit: boolean,
+  aliases?: Record<string, string>,
   beforeSourceRead?: (file: string) => void,
   onSourceDependency?: (file: string) => void,
-): Promise<string[]> {
+) {
   const eagerPageIds: string[] = [];
+  const autoLazyPageIds: string[] = [];
+  const fileSizes = new Map<string, number>();
+  const sideEffectFreePackages = new Map<string, boolean>();
   for (const page of Object.values(graph.pages)) {
     const absolute = await resolveProjectSourceAbsolute(
       cwd,
@@ -514,7 +528,11 @@ async function diagnosePageModuleRouteLifecycleExports(
     );
     if (source === undefined) continue;
 
-    const exports = analyzePageModuleExports(source);
+    const estimate =
+      automaticSplit &&
+      page.render === "csr" &&
+      (graph.applications[page.applicationId]?.pageIds.length ?? 0) > 1;
+    const exports = analyzePageModuleExports(source, estimate);
     if (exports.renderingConfig.length > 0) {
       diagnostics.push({
         level: "error",
@@ -531,9 +549,131 @@ async function diagnosePageModuleRouteLifecycleExports(
     }
     if (page.render === "csr" && requiresEagerPageRouteModule(exports)) {
       eagerPageIds.push(page.id);
+    } else if (
+      exports.staticImports &&
+      (await shouldSplitPageModule(
+        cwd,
+        absolute,
+        source,
+        exports.staticImports,
+        sourceCache,
+        fileSizes,
+        sideEffectFreePackages,
+        aliases,
+      ))
+    ) {
+      autoLazyPageIds.push(page.id);
     }
   }
-  return eagerPageIds.sort();
+  return {
+    eagerPageIds: eagerPageIds.sort(),
+    autoLazyPageIds: autoLazyPageIds.sort(),
+  };
+}
+
+// Raw source is a pre-bundling estimate. Small synchronous modules generally
+// cost less to ship together than the extra chunk and runtime requests.
+const SPA_SPLIT_SOURCE_BYTES = 32 * 1024;
+
+async function shouldSplitPageModule(
+  cwd: string,
+  file: string,
+  source: string,
+  imports: readonly string[],
+  sourceCache: Map<string, string>,
+  fileSizes: Map<string, number>,
+  sideEffectFreePackages: Map<string, boolean>,
+  aliases?: Record<string, string>,
+): Promise<boolean> {
+  let size = Buffer.byteLength(source);
+  const resolve = createRequire(file).resolve;
+  const seen = new Set([file]);
+  for (const specifier of imports) {
+    let target: string | undefined;
+    const local = isLocalSourceImportSpecifier(specifier, aliases);
+    if (local) {
+      target = await resolveSourceImport(cwd, file, specifier, aliases);
+    } else {
+      // Bundler-only imports and browser/ESM-only exports may not have a
+      // Node-resolvable entry. Leave their weight unknown.
+      try {
+        target = resolve(specifier);
+      } catch {
+        return false;
+      }
+    }
+    if (
+      !target ||
+      !path.isAbsolute(target) ||
+      !/\.(?:[cm]?[jt]sx?|json)$/i.test(target)
+    )
+      return false;
+    if (seen.has(target)) continue;
+    seen.add(target);
+    if (local && !target.endsWith(".json")) {
+      const localSource = sourceCache.get(target);
+      if (localSource === undefined) return false;
+      if (detectUseServer(localSource)) continue;
+      // A helper may itself import global styles or a registration module.
+      // Keep such dependency graphs eager unless the user opts into splitting.
+      if (
+        analyzePageModuleExports(localSource, true).staticImports?.length !== 0
+      )
+        return false;
+      size += Buffer.byteLength(localSource);
+      continue;
+    }
+    if (
+      !local &&
+      !(await isSideEffectFreePackage(
+        target,
+        specifier,
+        sideEffectFreePackages,
+      ))
+    )
+      return false;
+    let bytes = fileSizes.get(target);
+    if (bytes === undefined) {
+      bytes = await fs.stat(target).then(
+        (stat) => stat.size,
+        () => 0,
+      );
+      fileSizes.set(target, bytes);
+    }
+    size += bytes;
+  }
+  return size >= SPA_SPLIT_SOURCE_BYTES;
+}
+
+async function isSideEffectFreePackage(
+  target: string,
+  specifier: string,
+  cache: Map<string, boolean>,
+): Promise<boolean> {
+  const segments = specifier.split("/");
+  const name = segments
+    .slice(0, specifier.startsWith("@") ? 2 : 1)
+    .join(path.sep);
+  const marker = path.sep + "node_modules" + path.sep + name + path.sep;
+  const index = target.lastIndexOf(marker);
+  if (index === -1) return false;
+  const manifest = path.join(
+    target.slice(0, index + marker.length),
+    "package.json",
+  );
+  let safe = cache.get(manifest);
+  if (safe === undefined) {
+    try {
+      const { sideEffects } = JSON.parse(await fs.readFile(manifest, "utf8"));
+      safe =
+        sideEffects === false ||
+        (Array.isArray(sideEffects) && sideEffects.length === 0);
+    } catch {
+      safe = false;
+    }
+    cache.set(manifest, safe);
+  }
+  return safe;
 }
 
 function derivePprConfig(

@@ -85,6 +85,7 @@ export interface PreparedDevRevision<TBundlerCfg> {
   readonly generatedIR: GeneratedIRImage;
   readonly graph: CoreGraph;
   readonly opaqueDependencies: readonly string[];
+  readonly opaqueFingerprint: string;
   readonly plan: BuildPlan;
   readonly pluginStates: ReadonlyMap<string, unknown>;
   readonly requestedPorts: {
@@ -263,13 +264,20 @@ export async function prepareDevRevision<TBundlerCfg>(
     .filter(([, kind]) => kind === "opaque")
     .map(([file]) => file)
     .sort();
+  const opaqueFingerprint = createHash("sha256")
+    .update(
+      JSON.stringify(
+        opaqueDependencies.map((file) => [file, readWatchInputSnapshot(file)]),
+      ),
+    )
+    .digest("hex");
   const semanticFingerprint = createDevSemanticFingerprint({
     applicationPluginSettings,
     bundlerName: bundler.name,
     config,
     generatedIR: materialized.generatedIR,
     graph: materialized.analysis.graph,
-    opaqueDependencies,
+    opaqueFingerprint,
     plan: materialized.plan,
   });
 
@@ -282,6 +290,7 @@ export async function prepareDevRevision<TBundlerCfg>(
     generatedIR: materialized.generatedIR,
     graph: materialized.analysis.graph,
     opaqueDependencies,
+    opaqueFingerprint,
     plan: materialized.plan,
     pluginStates: materialized.pluginStates,
     requestedPorts,
@@ -309,13 +318,9 @@ function createDevSemanticFingerprint<TBundlerCfg>(options: {
   config: ResolvedFrameworkConfig<TBundlerCfg>;
   generatedIR: GeneratedIRImage;
   graph: CoreGraph;
-  opaqueDependencies: readonly string[];
+  opaqueFingerprint: string;
   plan: BuildPlan;
 }): string {
-  const opaqueDependencyHashes = options.opaqueDependencies.map((file) => [
-    file,
-    readWatchInputSnapshot(file),
-  ]);
   const configProjection = {
     ...options.config,
     bundler: options.bundlerName,
@@ -337,7 +342,7 @@ function createDevSemanticFingerprint<TBundlerCfg>(options: {
     config: configProjection,
     generatedIR: imageProjection,
     graph: options.graph,
-    opaqueDependencies: opaqueDependencyHashes,
+    opaqueFingerprint: options.opaqueFingerprint,
     plan: planProjection,
   });
   return createHash("sha256").update(serialized).digest("hex");

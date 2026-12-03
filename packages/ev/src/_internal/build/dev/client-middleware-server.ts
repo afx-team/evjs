@@ -11,6 +11,10 @@ import path from "node:path";
 import type { Duplex } from "node:stream";
 import { getLogger } from "@logtape/logtape";
 import type { ClientDevMiddleware } from "../../../plugin/index.js";
+import {
+  createDevSessionNotifications,
+  devSessionStartingMessage,
+} from "./client-session-reload.js";
 
 const logger = getLogger(["evjs", "client-dev-middleware-server"]);
 
@@ -43,6 +47,16 @@ export interface StartClientDevMiddlewareServerOptions {
     hostname: string;
     port: number;
   };
+}
+
+type ClientDevSessionTarget = Omit<
+  StartClientDevMiddlewareServerOptions,
+  "port" | "tls"
+> & { sessionId?: string };
+
+export interface DevClientListener extends ClientDevMiddlewareServerHandle {
+  attach(target: ClientDevSessionTarget): () => void;
+  refreshDocument(id: string, signal: AbortSignal): void;
 }
 
 /** Reserve a best-effort loopback port for a bundler's private listener. */
@@ -98,10 +112,31 @@ export async function resolveClientDevMiddlewareTlsCredentials(
 export async function startClientDevMiddlewareServer(
   options: StartClientDevMiddlewareServerOptions,
 ): Promise<ClientDevMiddlewareServerHandle> {
+  const listener = await startDevClientListener(options, false);
+  try {
+    listener.attach(options);
+    return listener;
+  } catch (error) {
+    await listener.close();
+    throw error;
+  }
+}
+
+/** The Supervisor keeps this public socket across immutable bundler Sessions. */
+export async function startDevClientListener(
+  options: Pick<StartClientDevMiddlewareServerOptions, "port" | "tls">,
+  notifyBrowser = true,
+): Promise<DevClientListener> {
   let origin = "";
+  let target: ClientDevSessionTarget | undefined;
+  let detachTarget: (() => void) | undefined;
   let closing = false;
   let closePromise: Promise<void> | undefined;
   const upgradedSockets = new Set<Duplex>();
+  const sessionResponses = new Set<ServerResponse>();
+  const notifications = notifyBrowser
+    ? createDevSessionNotifications()
+    : undefined;
   let rejectFailure!: (error: unknown) => void;
   const failure = new Promise<never>((_resolve, reject) => {
     rejectFailure = reject;
@@ -112,21 +147,49 @@ export async function startClientDevMiddlewareServer(
     request: IncomingMessage,
     response: ServerResponse,
   ) => {
-    void runMiddlewareChain(
-      options.middlewares,
-      request,
-      response,
-      { origin, signal: options.signal },
-      () => proxyHttpRequest(request, response, options.upstream),
-    ).catch((error) => handleRequestError(response, error));
+    if (notifications?.handle(request, response)) return;
+    const session = target;
+    if (!session) {
+      const document = notifications?.startingDocument(request);
+      response.writeHead(503, {
+        "cache-control": "no-store",
+        "retry-after": "1",
+        "content-type": document
+          ? "text/html; charset=utf-8"
+          : "text/plain; charset=utf-8",
+      });
+      response.end(document ?? devSessionStartingMessage);
+      return;
+    }
+    sessionResponses.add(response);
+    response.once("close", () => sessionResponses.delete(response));
+    const handling = session.middlewares.length
+      ? runMiddlewareChain(
+          session.middlewares,
+          request,
+          response,
+          { origin, signal: session.signal },
+          () =>
+            target === session
+              ? proxyHttpRequest(request, response, session.upstream)
+              : Promise.resolve(),
+        )
+      : proxyHttpRequest(request, response, session.upstream);
+    void handling.catch((error) => handleRequestError(response, error));
   };
 
   const server = createPublicServer(options.tls, requestListener);
   server.on("upgrade", (request, socket, head) => {
+    if (!target) {
+      socket.end(
+        "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nRetry-After: 1\r\n\r\n",
+      );
+      return;
+    }
     trackUpgradeSocket(upgradedSockets, socket);
     trackUpgradeSocket(
       upgradedSockets,
-      proxyUpgradeRequest(request, socket, head, options.upstream),
+      proxyUpgradeRequest(request, socket, head, target.upstream),
     );
   });
   server.on("error", (error) => {
@@ -166,6 +229,7 @@ export async function startClientDevMiddlewareServer(
   const close = (): Promise<void> => {
     closePromise ??= (async () => {
       closing = true;
+      detachTarget?.();
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
         server.closeAllConnections?.();
@@ -175,7 +239,36 @@ export async function startClientDevMiddlewareServer(
     return closePromise;
   };
 
-  return { origin, failure, close };
+  return {
+    origin,
+    failure,
+    close,
+    refreshDocument(id, signal) {
+      if (target?.signal === signal && !signal.aborted)
+        notifications?.update(id);
+    },
+    attach(session) {
+      if (closing || target || session.signal.aborted) {
+        throw new Error(
+          "[evjs] Cannot attach a development session to the client listener.",
+        );
+      }
+      const detach = () => {
+        if (detachTarget !== detach) return;
+        session.signal.removeEventListener("abort", detach);
+        target = undefined;
+        notifications?.update();
+        detachTarget = undefined;
+        for (const response of sessionResponses) response.destroy();
+        for (const socket of upgradedSockets) socket.destroy();
+      };
+      target = session;
+      notifications?.update(session.sessionId);
+      detachTarget = detach;
+      session.signal.addEventListener("abort", detach, { once: true });
+      return detach;
+    },
+  };
 }
 
 function createPublicServer(
@@ -255,6 +348,9 @@ function proxyHttpRequest(
       proxyResponse.once("error", reject);
     });
     proxyRequest.once("error", reject);
+    response.once("close", () => {
+      if (!response.writableFinished) proxyRequest.destroy();
+    });
     request.once("aborted", () => proxyRequest.destroy());
     request.pipe(proxyRequest);
   });
@@ -298,6 +394,7 @@ function trackUpgradeSocket(sockets: Set<Duplex>, socket: Duplex): void {
 }
 
 function handleRequestError(response: ServerResponse, error: unknown): void {
+  if (response.destroyed) return;
   logger.error`Client development middleware failed: ${error}`;
   if (response.headersSent) {
     response.destroy(error instanceof Error ? error : new Error(String(error)));

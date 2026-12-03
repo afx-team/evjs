@@ -64,6 +64,33 @@ async function loadServer(
 }
 
 describe("generated server middleware", () => {
+  it("gives literal HTTP operation segments precedence, including their 405", async () => {
+    const server = await loadServer({
+      "src/apis/lookup/http.ts": `
+        export const literal = { method: "POST", path: "/$literal/:id", handler: () => new Response("literal") };
+        export const general = { method: "GET", path: "/:category/fixed", handler: () => new Response("general") };
+      `,
+    });
+    const url = "http://app.test/lookup/$literal/fixed";
+    const get = await server.fetch(new Request(url));
+    expect(get.status).toBe(405);
+    expect(get.headers.get("allow")).toBe("POST, OPTIONS");
+    expect(
+      await (await server.fetch(new Request(url, { method: "POST" }))).text(),
+    ).toBe("literal");
+  });
+
+  it("checks runtime-produced HTTP bindings before accepting requests", async () => {
+    await expect(
+      loadServer({
+        "src/binding.ts":
+          "export const loadBinding = () => ({ handler: 123 });",
+        "src/apis/items/api.ts":
+          'import { loadBinding } from "../../binding"; export const GET = { ...loadBinding() };',
+      }),
+    ).rejects.toThrow('Route "/items" GET handler must be a function.');
+  });
+
   it("runs multiple named HTTP operations through the generated server and middleware", async () => {
     const server = await loadServer({
       "src/middlewares/middleware.ts": `export default async (ctx, next) => { await next(); ctx.header('x-global', 'yes'); };`,

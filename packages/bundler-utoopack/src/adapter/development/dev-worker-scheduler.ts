@@ -45,7 +45,7 @@ type SchedulerGlobal = typeof globalThis & {
 
 /**
  * Turbopack's loader-worker scheduler is a native process singleton. Own its
- * JavaScript callbacks in the same long-lived Worker that owns every dev
+ * JavaScript callbacks in the same long-lived realm that owns every dev
  * Project so adapter-owned native state never crosses a N-API environment.
  *
  * The native loader pool is process-wide too: workers may be reused by later

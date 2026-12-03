@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -9,6 +10,7 @@ import type {
   BundlerDevController,
 } from "../src/_internal/build/bundler/contracts.js";
 import { type DevOptions, dev } from "../src/_internal/build/commands.js";
+import { reserveClientDevMiddlewareUpstreamPort } from "../src/_internal/build/dev/client-middleware-server.js";
 import type { Config } from "../src/config/index.js";
 import type { Plugin, PluginCliShortcut } from "../src/plugin/index.js";
 
@@ -164,6 +166,81 @@ afterEach(async () => {
 });
 
 describe("immutable dev supervisor", { timeout: 15_000 }, () => {
+  it("keeps the browser listener bound while replacing its client Session", async () => {
+    const cwd = await createProject();
+    const configFile = path.join(cwd, "dev-config.json");
+    const [port, serverPort] = await Promise.all([
+      reserveClientDevMiddlewareUpstreamPort(),
+      reserveClientDevMiddlewareUpstreamPort(),
+    ]);
+    const server = { dev: { port: serverPort } };
+    const devOptions = { port, https: false };
+    await fs.writeFile(configFile, JSON.stringify({ dev: devOptions, server }));
+    const replacementStart = Promise.withResolvers<void>();
+    const controlled = createControlledBundler({
+      async beforeStart(context, index) {
+        if (index === 2) await replacementStart.promise;
+        if (!context.clientListener) throw new Error("Missing public listener");
+        context.clientListener.attach({
+          signal: context.signal,
+          middlewares: [
+            (_request, response) => {
+              response.end(`session ${index}`);
+            },
+          ],
+          upstream: { hostname: "127.0.0.1", port: 1 },
+        });
+      },
+    });
+    const run = dev(undefined, {
+      cwd,
+      bundler: { ...controlled.adapter, devClientListener: {} },
+      loadConfig: createJsonConfigLoader(configFile),
+      reloadInitialConfig: true,
+    });
+    try {
+      await vi.waitFor(() => expect(controlled.active).toBe(1));
+      const origin = controlled.starts[0].clientListener?.origin;
+      if (!origin) throw new Error("Missing public origin");
+      await expect(
+        fetch(origin).then((response) => response.text()),
+      ).resolves.toBe("session 1");
+      await fs.writeFile(
+        configFile,
+        JSON.stringify({
+          dev: {
+            ...devOptions,
+            proxy: [{ context: ["/api"], target: "http://localhost" }],
+          },
+          server,
+        }),
+      );
+      await vi.waitFor(() => expect(controlled.starts).toHaveLength(2));
+      const unavailable = await fetch(origin);
+      expect(unavailable.status).toBe(503);
+      expect(await unavailable.text()).toBe(
+        "[evjs] Development session is starting.",
+      );
+      const navigation = await fetch(origin, {
+        headers: { accept: "text/html" },
+      });
+      expect(navigation.status).toBe(503);
+      expect(navigation.headers.get("content-type")).toContain("text/html");
+      expect(await navigation.text()).toContain(
+        'src="/.well-known/evjs/session.js"',
+      );
+      replacementStart.resolve();
+      await vi.waitFor(() => expect(controlled.active).toBe(1));
+      expect(controlled.starts[1].clientListener?.origin).toBe(origin);
+      await expect(
+        fetch(origin).then((response) => response.text()),
+      ).resolves.toBe("session 2");
+    } finally {
+      replacementStart.resolve();
+      await stopDev(run);
+    }
+  });
+
   it("reports the active local dev URL and omits it during startup and replacement", async () => {
     const cwd = await createProject();
     const configFile = path.join(cwd, "dev-config.json");
@@ -815,6 +892,80 @@ describe("immutable dev supervisor", { timeout: 15_000 }, () => {
     } finally {
       if (controlled.active > 0) await stopDev(run).catch(() => {});
       fakeStdin.restore();
+    }
+  });
+
+  it("accepts a SPA topology only after its marked browser entry is published", async () => {
+    const cwd = await createProject({ page: true });
+    const controlled = createControlledBundler();
+    const bundler = {
+      ...controlled.adapter,
+      capabilities: {
+        ...capabilities,
+        dev: { clientMiddleware: false, spaPageChanges: true },
+      },
+    };
+    const port = randomInt(10_000, 30_000);
+    const run = dev(
+      {
+        routing: { mode: "spa" },
+        dev: { port },
+        server: { dev: { port: port + 1 } },
+      },
+      { cwd, bundler },
+    );
+    try {
+      await vi.waitFor(() => expect(controlled.starts).toHaveLength(1));
+      const context = controlled.starts[0];
+      if (!context) throw new Error("Missing dev context");
+      const clientDir = path.join(cwd, context.plan.output.clientDir);
+      await fs.mkdir(clientDir, { recursive: true });
+      const entry = path.join(clientDir, "main.js");
+      const html = () =>
+        fs.readFile(path.join(clientDir, "index.html"), "utf8");
+      const facts = {
+        clientEntryAssets: { main: { js: ["main.js"], css: [] } },
+      };
+      await fs.writeFile(entry, "// previous compilation");
+      await context.callbacks.onBuildFacts(facts, {
+        isRebuild: false,
+        clientOutputLocked: true,
+      });
+      const originalDocument = context.getSpaDocument?.();
+      expect(originalDocument?.toString()).toBe(await html());
+      const dir = path.join(cwd, "src/pages/extra");
+      await fs.mkdir(dir);
+      await fs.writeFile(
+        path.join(dir, "page.tsx"),
+        "export default function Extra(){return null}",
+      );
+      const source = () =>
+        fs.readFile(path.join(cwd, ".ev/entries/main.ts"), "utf8");
+      await expect.poll(source).toContain("evjs-page-revision-");
+      await context.callbacks.onBuildFacts(facts, {
+        isRebuild: true,
+        clientOutputLocked: true,
+      });
+      expect(await html()).not.toContain('"/extra"');
+      await fs.writeFile(entry, await source());
+      await context.callbacks.onBuildFacts(facts, { isRebuild: true });
+      expect(await html()).not.toContain('"/extra"');
+      expect(context.getSpaDocument?.()?.toString()).not.toContain('"/extra"');
+      await context.callbacks.onBuildFacts(facts, {
+        isRebuild: true,
+        clientOutputLocked: true,
+      });
+      expect(await html()).toContain('"/extra"');
+      expect(context.getSpaDocument?.()?.toString()).toBe(await html());
+      expect(originalDocument?.toString()).not.toContain('"/extra"');
+      expect(controlled.starts).toHaveLength(1);
+      await fs.writeFile(
+        path.join(dir, "page.config.ts"),
+        'export default { render: "ssr" };',
+      );
+      await vi.waitFor(() => expect(controlled.starts).toHaveLength(2));
+    } finally {
+      await stopDev(run);
     }
   });
 

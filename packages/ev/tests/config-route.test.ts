@@ -11,8 +11,10 @@ import { prepareFrameworkBuild } from "../src/_internal/build/commands.js";
 import { GENERATED_PAGES_APP_BUILD_ENTRY } from "../src/_internal/build/conventions/build-entry-conventions.js";
 import { createConfigRouteGraph } from "../src/_internal/build/graph/config-route.js";
 import { createCoreGraph } from "../src/_internal/build/graph/index.js";
-import { createClientRuntime } from "../src/_internal/build/output/framework-runtime.js";
-import { createFrameworkHtmlDocument } from "../src/_internal/build/output/html/framework-html-document.js";
+import {
+  createFrameworkHtmlDocument,
+  createHtmlClientRuntime,
+} from "../src/_internal/build/output/html/framework-html-document.js";
 import { createBuildPlan } from "../src/_internal/build/plan/index.js";
 import { resolveConfig } from "../src/config/index.js";
 
@@ -767,7 +769,7 @@ describe("explicit SPA route graph", () => {
         fileName: htmlPlan.fileName,
         assets: output.pages.report.assets,
       },
-      clientRuntime: createClientRuntime(output),
+      clientRuntime: createHtmlClientRuntime(output),
       purpose: "client-document",
     });
 
@@ -807,7 +809,7 @@ describe("explicit SPA route graph", () => {
         fileName: htmlPlan.fileName,
         assets: { ...output.pages.report.assets, js: [] },
       },
-      clientRuntime: createClientRuntime(output),
+      clientRuntime: createHtmlClientRuntime(output),
       purpose: "client-document",
     });
     expect(
@@ -832,7 +834,7 @@ describe("explicit SPA route graph", () => {
         fileName: htmlPlan.fileName,
         assets: output.pages.report.assets,
       },
-      clientRuntime: createClientRuntime(output),
+      clientRuntime: createHtmlClientRuntime(output),
       purpose: "client-document",
     });
     expect(

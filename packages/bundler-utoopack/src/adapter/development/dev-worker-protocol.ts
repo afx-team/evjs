@@ -5,12 +5,16 @@ export const PATH_REWRITE_HEADER_INTS = 3;
 export const PATH_REWRITE_BUFFER_BYTES = 256 * 1024;
 export const PATH_REWRITE_TIMEOUT_MS = 5_000;
 
+export type DevBuildPublication =
+  | { kind: "client"; context: UtoopackClientBuildContext }
+  | { kind: "server"; diagnostic?: string }
+  | { kind: "project"; changedTargets: ("client" | "server")[] };
+
 export interface UtoopackDevWorkerOptions {
   cwd: string;
   config: ConfigComplete;
-  /** Host publication must finish before the next server write begins. */
-  onServerBuild?(): Promise<void>;
-  onClientBuild?(context: UtoopackClientBuildContext): Promise<void>;
+  /** The native writer waits until host publication and API readiness finish. */
+  onBuild?(publication: DevBuildPublication): Promise<void>;
   onServerError?(error: Error): void;
   spaHistoryFallbackRuleIndex?: number;
   server: {
@@ -22,10 +26,7 @@ export interface UtoopackDevWorkerOptions {
 }
 
 export interface UtoopackDevWorkerSessionOptions
-  extends Omit<
-    UtoopackDevWorkerOptions,
-    "onServerBuild" | "onClientBuild" | "onServerError"
-  > {
+  extends Omit<UtoopackDevWorkerOptions, "onBuild" | "onServerError"> {
   pathRewriteFunctionIndexes: number[];
 }
 
@@ -37,13 +38,7 @@ export type UtoopackDevWorkerCommand =
     }
   | { type: "close"; sessionId: number }
   | {
-      type: "server-published";
-      sessionId: number;
-      buildId: number;
-      error?: string;
-    }
-  | {
-      type: "client-published";
+      type: "published";
       sessionId: number;
       buildId: number;
       error?: string;
@@ -58,12 +53,11 @@ export type UtoopackDevWorkerMessage =
       spaHistoryFallbackUpdated: boolean;
     }
   | { type: "closed"; sessionId: number }
-  | { type: "server-build"; sessionId: number; buildId: number }
   | {
-      type: "client-build";
+      type: "build";
       sessionId: number;
       buildId: number;
-      context: UtoopackClientBuildContext;
+      publication: DevBuildPublication;
     }
   | { type: "server-error"; sessionId: number; message: string }
   | {

@@ -1,12 +1,13 @@
 import { createRequire } from "node:module";
 import { parentPort } from "node:worker_threads";
-import type { DevServerReadyContext } from "@utoo/pack";
-import { assertUtoopackModuleReferenceSupport } from "../config/module-references.js";
+import type { UtoopackDevRuntime } from "../execution/utoopack.js";
 import {
-  runUtoopackDevServer,
-  type UtoopackClientBuildContext,
-} from "../execution/utoopack.js";
+  closeDevProjects,
+  type DevProjects,
+  openDevProjects,
+} from "./dev-projects.js";
 import {
+  type DevBuildPublication,
   PATH_REWRITE_BUFFER_BYTES,
   PATH_REWRITE_HEADER_INTS,
   PATH_REWRITE_TIMEOUT_MS,
@@ -18,30 +19,13 @@ import {
   ensureUtoopackProcessWorkerScheduler,
   type UtoopackProcessWorkerScheduler,
 } from "./dev-worker-scheduler.js";
-import {
-  createUtoopackReusableSessionLifecycle,
-  type UtoopackReusableSessionLifecycle,
-} from "./dev-worker-shutdown.js";
-import { rejections } from "./rejections.js";
-import {
-  createUtoopackClientDevConfig,
-  startUtoopackServerProject,
-} from "./server-project.js";
 
-interface ActiveSession {
+interface ActiveSession extends DevProjects {
   id: number;
-  lifecycle: UtoopackReusableSessionLifecycle;
   options: UtoopackDevWorkerSessionOptions;
-  serverProject?: Awaited<ReturnType<typeof startUtoopackServerProject>>;
-  closing: boolean;
-  clientClosed?: boolean;
   nextBuildId: number;
   publications: Map<number, { resolve(): void; reject(error: Error): void }>;
 }
-
-type UtoopackDevRuntime = Pick<typeof import("@utoo/pack"), "serve"> & {
-  moduleReferencesVersion?: number;
-};
 
 const require = createRequire(import.meta.url);
 const port = requireParentPort();
@@ -50,6 +34,9 @@ let activeSession: ActiveSession | undefined;
 let ownerExiting = false;
 let runtime: UtoopackDevRuntime | undefined;
 let commandQueue: Promise<void> = Promise.resolve();
+const publicationCancelled = new Error(
+  "[evjs] Utoopack Session closed during build publication.",
+);
 
 void initializeOwner().catch((error: unknown) => failOwner(error));
 
@@ -73,10 +60,7 @@ function observeSchedulerFailure(
 function enqueueCommand(command: UtoopackDevWorkerCommand): void {
   // Publication acknowledgements must bypass start/close, which can themselves
   // be waiting for the current publication to finish.
-  if (
-    command.type === "server-published" ||
-    command.type === "client-published"
-  ) {
+  if (command.type === "published") {
     const session = activeSession;
     const publication =
       session?.id === command.sessionId
@@ -91,9 +75,7 @@ function enqueueCommand(command: UtoopackDevWorkerCommand): void {
   if (command.type === "close" && activeSession?.id === command.sessionId) {
     activeSession.closing = true;
     for (const publication of activeSession.publications.values()) {
-      publication.reject(
-        new Error("[evjs] Utoopack Session closed during build publication."),
-      );
+      publication.reject(publicationCancelled);
     }
   }
   commandQueue = commandQueue
@@ -102,10 +84,7 @@ function enqueueCommand(command: UtoopackDevWorkerCommand): void {
 }
 
 async function executeCommand(
-  command: Exclude<
-    UtoopackDevWorkerCommand,
-    { type: "server-published" | "client-published" }
-  >,
+  command: Exclude<UtoopackDevWorkerCommand, { type: "published" }>,
 ): Promise<void> {
   if (ownerExiting) return;
   if (command.type === "start") {
@@ -130,11 +109,8 @@ async function startSession(
     );
   }
 
-  assertUtoopackModuleReferenceSupport(runtime, options.config);
-  const lifecycle = createUtoopackReusableSessionLifecycle();
   const session: ActiveSession = {
     id: sessionId,
-    lifecycle,
     options,
     closing: false,
     nextBuildId: 0,
@@ -143,73 +119,30 @@ async function startSession(
   activeSession = session;
   installPathRewriteBridges(sessionId, options);
 
-  if (options.config.server) {
-    session.serverProject = await startUtoopackServerProject({
-      cwd: options.cwd,
-      config: options.config,
-      onBuild: () => publishBuild(session),
-      onError(error) {
-        if (!session.closing) {
-          postMessage({
-            type: "server-error",
-            sessionId,
-            message: error instanceof Error ? error.message : String(error),
-          });
-        }
-      },
-    });
-    void session.serverProject.failure.catch((error: unknown) => {
-      if (!session.closing) failOwner(error, sessionId);
-    });
-  }
-  let readyContext: DevServerReadyContext | undefined;
-  let spaHistoryFallbackUpdated = false;
-  let clientBuildReceived = false;
   try {
-    await runUtoopackDevServer(
-      runtime,
-      createUtoopackClientDevConfig(options.config, options.cwd),
-      options.cwd,
-      {
-        ...options.server,
-        onClientBuild(context) {
-          clientBuildReceived = true;
-          return publishBuild(session, context);
-        },
-        async onReady(context: DevServerReadyContext) {
-          if (context.clientPaths.length && !clientBuildReceived) {
-            throw new Error(
-              "[evjs] This @utoo/pack version does not support onClientBuild. Upgrade to a version that provides the client build callback.",
-            );
-          }
-          spaHistoryFallbackUpdated = updateSpaHistoryFallback(
-            options,
-            context,
-          );
-          readyContext = context;
-        },
+    const ready = await openDevProjects(runtime, options, session, {
+      publish: (publication) => publishBuild(session, publication),
+      onServerError(error) {
+        postMessage({
+          type: "server-error",
+          sessionId,
+          message: error instanceof Error ? error.message : String(error),
+        });
       },
-    );
+      onServerFailure: (error) => failOwner(error, sessionId),
+    });
+    if (ready) {
+      const { spaHistoryFallbackUpdated, ...context } = ready;
+      postMessage({
+        type: "ready",
+        sessionId,
+        context,
+        spaHistoryFallbackUpdated,
+      });
+    }
   } catch (error) {
-    if (!session.closing) throw error;
-    // serve() has already awaited its own cleanup after the callback rejected.
-    // Its SIGTERM handler is gone, so do not run the normal lifecycle twice.
-    session.clientClosed = true;
-    session.lifecycle.dispose();
+    if (error !== publicationCancelled) throw error;
   }
-  if (session.closing) return;
-
-  if (!readyContext) {
-    throw new Error(
-      `[evjs] Utoopack Session ${sessionId} completed serve() without reporting readiness.`,
-    );
-  }
-  postMessage({
-    type: "ready",
-    sessionId,
-    context: readyContext,
-    spaHistoryFallbackUpdated,
-  });
 }
 
 async function closeSession(sessionId: number): Promise<void> {
@@ -220,51 +153,23 @@ async function closeSession(sessionId: number): Promise<void> {
     );
   }
 
-  const errors = await rejections([
-    session.serverProject?.close(),
-    session.clientClosed ? undefined : session.lifecycle.close(),
-  ]);
-  if (errors.length) {
-    throw new AggregateError(
-      errors,
-      "[evjs] Failed to close Utoopack Session.",
-    );
-  }
+  await closeDevProjects(session);
   activeSession = undefined;
   postMessage({ type: "closed", sessionId });
 }
 
 function publishBuild(
   session: ActiveSession,
-  context?: UtoopackClientBuildContext,
+  publication: DevBuildPublication,
 ): Promise<void> {
   if (session.closing || activeSession !== session) return Promise.resolve();
   const buildId = ++session.nextBuildId;
   return new Promise<void>((resolve, reject) => {
     session.publications.set(buildId, { resolve, reject });
-    postMessage(
-      context
-        ? { type: "client-build", sessionId: session.id, buildId, context }
-        : { type: "server-build", sessionId: session.id, buildId },
-    );
+    postMessage({ type: "build", sessionId: session.id, buildId, publication });
   }).finally(() => {
     session.publications.delete(buildId);
   });
-}
-
-function updateSpaHistoryFallback(
-  options: UtoopackDevWorkerSessionOptions,
-  context: DevServerReadyContext,
-): boolean {
-  const ruleIndex = options.spaHistoryFallbackRuleIndex;
-  if (ruleIndex === undefined) return false;
-  const rule = options.config.devServer?.proxy?.[ruleIndex];
-  if (!rule) return false;
-  const protocol = options.server.https ? "https" : "http";
-  const hostname =
-    context.hostname === "0.0.0.0" ? "localhost" : context.hostname;
-  rule.target = `${protocol}://${hostname}:${context.port}`;
-  return true;
 }
 
 function installPathRewriteBridges(
@@ -322,7 +227,6 @@ function invokeHostPathRewrite(
 function failOwner(cause: unknown, sessionId?: number): void {
   if (ownerExiting) return;
   ownerExiting = true;
-  activeSession?.lifecycle.dispose();
   const error = cause instanceof Error ? cause : new Error(String(cause));
   if (sessionId === undefined) {
     postMessage({

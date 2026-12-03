@@ -42,6 +42,19 @@ async function setup(
 const delay = () => new Promise((resolve) => setTimeout(resolve, 30));
 
 describe("development API server gateway", () => {
+  it("keeps new requests held until a runtime update releases them", async () => {
+    let runtime = "before";
+    const { gateway } = await setup(() => new Response(runtime));
+    gateway.resume();
+    const release = gateway.holdRequests();
+    const response = fetch(gateway.origin).then((result) => result.text());
+    gateway.resume();
+    await delay();
+    runtime = "after";
+    release();
+    await expect(response).resolves.toBe("after");
+  });
+
   it("drains a response that completes during the grace period", async () => {
     let release: (() => void) | undefined;
     const { gateway } = await setup(

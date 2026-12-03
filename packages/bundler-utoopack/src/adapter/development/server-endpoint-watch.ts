@@ -13,7 +13,7 @@ type Subscription = Awaited<ReturnType<Endpoint["serverChanged"]>>;
 
 interface ServerEndpointWatchOptions {
   /** Resolves only after the host has published output and refreshed its runtime. */
-  onBuild(): Promise<void>;
+  onBuild(diagnostic?: string): Promise<void>;
   onError(error: unknown): void;
 }
 
@@ -94,6 +94,7 @@ export function startUtoopackServerEndpointWatch(
     }
     let queued = false;
     let dirty = false;
+    let entrypointsDiagnostic: string | undefined;
     const scheduleWrite = () => {
       if (!isCurrent(current)) return;
       dirty = true;
@@ -115,6 +116,7 @@ export function startUtoopackServerEndpointWatch(
             if (rejected?.status === "rejected") throw rejected.reason;
             // Publish the first batch despite diagnostics so the host can serve
             // client pages; later batches keep the last valid server output.
+            let diagnostic = entrypointsDiagnostic;
             const checkIssues = (
               result: Parameters<typeof assertNoErrors>[0],
             ) => {
@@ -122,6 +124,7 @@ export function startUtoopackServerEndpointWatch(
                 assertNoErrors(result);
               } catch (error) {
                 if (published) throw error;
+                diagnostic ??= String(error);
                 report(error);
               }
             };
@@ -130,7 +133,8 @@ export function startUtoopackServerEndpointWatch(
             if (!isCurrent(current) || dirty) return;
             checkIssues(await project.writeAllEntrypointsToDisk());
             if (!isCurrent(current) || dirty) return;
-            await options.onBuild();
+            await options.onBuild(diagnostic);
+            entrypointsDiagnostic = undefined;
             published = true;
             if (isCurrent(current)) resolveReady();
           } finally {
@@ -167,6 +171,7 @@ export function startUtoopackServerEndpointWatch(
     } catch (error) {
       report(error);
       if (published) return;
+      entrypointsDiagnostic = String(error);
     }
     scheduleWrite();
   }

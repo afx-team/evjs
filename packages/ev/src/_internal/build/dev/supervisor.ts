@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
 import { getLogger } from "@logtape/logtape";
 import type { Config, ResolvedConfig } from "../../../config/index.js";
 import type {
@@ -17,6 +19,12 @@ import {
 import { collectPluginCliShortcuts } from "../plugins/lifecycle.js";
 import { getPageRouteTypesPath } from "../typegen/page-route-types.js";
 import { getPluginTypesPath } from "../typegen/plugin-types.js";
+import {
+  type ClientDevMiddlewareTlsCredentials,
+  type DevClientListener,
+  resolveClientDevMiddlewareTlsCredentials,
+  startDevClientListener,
+} from "./client-middleware-server.js";
 import type {
   DevDependencyCollector,
   DevDependencyKind,
@@ -30,6 +38,7 @@ import {
 } from "./runtime.js";
 import type { DevSession } from "./session.js";
 import { startDevSession } from "./session.js";
+import { selectDevSpaPageChange } from "./spa-pages.js";
 import {
   type CapturedWatchInputSnapshot,
   captureWatchInputSnapshot,
@@ -69,7 +78,7 @@ export interface DevSupervisorOptions<TBundlerCfg> {
 interface ActiveDevState<TBundlerCfg> {
   readonly fingerprint: string;
   readonly revision: PreparedDevRevision<TBundlerCfg>;
-  readonly session: DevSession;
+  readonly session: DevSession<TBundlerCfg>;
   readonly sessionWatchFiles: Set<string>;
 }
 
@@ -96,6 +105,8 @@ export async function runDevSupervisor<TBundlerCfg>(
   const retainedFailedDependencies = new Set<string>();
   let active: ActiveDevState<TBundlerCfg> | undefined;
   let ports: DevPortReservation | undefined;
+  let clientListener: DevClientListener | undefined;
+  let listenerTls: ClientDevMiddlewareTlsCredentials | undefined;
   let unregisterPortsExitCleanup = () => {};
   let watcher: { key: string; stop(): void } | undefined;
   let watchMode = resolveInitialDevWatchMode();
@@ -103,15 +114,17 @@ export async function runDevSupervisor<TBundlerCfg>(
   let attemptedRevision = 0;
   let reconcileRunning = false;
   let reconcileRequested = false;
-  let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+  let reconcileTick: NodeJS.Immediate | undefined;
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  let quietAt = 0;
   let stopping = false;
   let stopPromise: Promise<void> | undefined;
   let fatalError: unknown;
   let shortcutBinding: ActiveShortcutBinding | undefined;
-  let shortcutOwnerSession: DevSession | undefined;
+  let shortcutOwnerSession: DevSession<TBundlerCfg> | undefined;
   const pendingShortcutActions = new Set<Promise<void>>();
   const shortcutContributions = new WeakMap<
-    DevSession,
+    DevSession<TBundlerCfg>,
     Promise<PluginCliShortcut[]>
   >();
   let settleCompletion!: () => void;
@@ -202,16 +215,13 @@ export async function runDevSupervisor<TBundlerCfg>(
     }
   };
 
+  const generatedRoot = path.resolve(options.cwd, GENERATED_IR_DIR);
+  const routeTypes = getPageRouteTypesPath(options.cwd).file;
+  const pluginTypes = getPluginTypesPath(options.cwd).file;
   const isIgnoredDependency = (file: string): boolean => {
     const absolute = path.resolve(file);
-    const generatedRoot = path.resolve(options.cwd, GENERATED_IR_DIR);
     if (isPathInside(generatedRoot, absolute)) return true;
-    if (
-      absolute === path.resolve(getPageRouteTypesPath(options.cwd).file) ||
-      absolute === path.resolve(getPluginTypesPath(options.cwd).file)
-    ) {
-      return true;
-    }
+    if (absolute === routeTypes || absolute === pluginTypes) return true;
     const relative = path.relative(options.cwd, absolute);
     return (
       relative === "dist" ||
@@ -295,11 +305,23 @@ export async function runDevSupervisor<TBundlerCfg>(
   function scheduleFileChange(file: string): void {
     if (stopping || isIgnoredDependency(file)) return;
     desiredRevision += 1;
-    if (debounceTimer) clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => {
-      debounceTimer = undefined;
+    quietAt = performance.now() + DEV_RECONCILE_DEBOUNCE_MS;
+    if (saveTimer) clearTimeout(saveTimer);
+    const routeRootChanged =
+      file === path.resolve(options.cwd, "src/pages") ||
+      file === path.resolve(options.cwd, "src/apis");
+    if (!routeRootChanged) {
+      // Config and module saves can expose an intermediate truncation on
+      // Linux. Wait for those bytes to settle before evaluating user code.
+      if (reconcileTick) clearImmediate(reconcileTick);
+      reconcileTick = undefined;
+      saveTimer = setTimeout(requestReconcile, DEV_RECONCILE_DEBOUNCE_MS);
+      return;
+    }
+    reconcileTick ??= setImmediate(() => {
+      reconcileTick = undefined;
       requestReconcile();
-    }, DEV_RECONCILE_DEBOUNCE_MS);
+    });
   }
 
   const requestReconcile = () => {
@@ -384,7 +406,7 @@ export async function runDevSupervisor<TBundlerCfg>(
     // never classified as an unexpected active-session failure.
     active = undefined;
     if (previous) {
-      options.setLocalOrigin(undefined);
+      if (!clientListener) options.setLocalOrigin(undefined);
       await previous.session.close();
     }
     if (stopping) return;
@@ -398,8 +420,38 @@ export async function runDevSupervisor<TBundlerCfg>(
     await assertNoActiveDevDistLock(options.cwd, prepared.plan.distDir);
     if (stopping) return;
 
+    const listenerConfig = prepared.bundler.devClientListener;
+    const tls =
+      listenerConfig &&
+      (await resolveClientDevMiddlewareTlsCredentials(
+        options.cwd,
+        prepared.config.dev.https,
+        listenerConfig.createSelfSignedCertificate,
+      ));
+    if (
+      clientListener &&
+      (!listenerConfig || !isDeepStrictEqual(listenerTls, tls))
+    ) {
+      options.setLocalOrigin(undefined);
+      await clientListener.close();
+      clientListener = undefined;
+    }
+    if (listenerConfig && !clientListener) {
+      const listener = await startDevClientListener({
+        port: prepared.config.dev.port,
+        tls,
+      });
+      clientListener = listener;
+      listenerTls = tls;
+      void listener.failure.catch((error) => {
+        if (clientListener === listener) fail(error);
+      });
+    }
+    if (stopping) return;
+
     const sessionWatchFiles = new Set<string>();
     const session = await startDevSession({
+      clientListener,
       bundler: prepared.bundler,
       config: prepared.config,
       cwd: options.cwd,
@@ -508,6 +560,15 @@ export async function runDevSupervisor<TBundlerCfg>(
           continue;
         }
 
+        // Analyze while a burst of saves settles. Only a current, stable
+        // candidate can publish files or retire the active Session.
+        const remaining = quietAt - performance.now();
+        if (remaining > 0) await delay(Math.ceil(remaining));
+        if (stopping) return;
+        if (targetRevision !== desiredRevision) {
+          reconcileRequested = true;
+          continue;
+        }
         const nextWatchPlan = createPreparedWatchPlan(
           preparedDependencySet(prepared.dependencies),
         );
@@ -536,7 +597,30 @@ export async function runDevSupervisor<TBundlerCfg>(
           };
           continue;
         }
-        await switchSession(prepared);
+        const current = active;
+        const pageChange =
+          current && selectDevSpaPageChange(current.revision, prepared);
+        if (
+          current &&
+          pageChange &&
+          (await current.session.refreshSpaPages(prepared, pageChange, () =>
+            publishFrameworkRevision({
+              cwd: options.cwd,
+              generatedIR: pageChange.generatedIR,
+              graph: prepared.graph,
+              syncRouteTypes: true,
+            }),
+          ))
+        ) {
+          active = {
+            ...current,
+            revision: prepared,
+            fingerprint: prepared.semanticFingerprint,
+          };
+          retainedFailedDependencies.clear();
+          continue;
+        }
+        if (!stopping) await switchSession(prepared);
       }
     } finally {
       reconcileRunning = false;
@@ -570,8 +654,9 @@ export async function runDevSupervisor<TBundlerCfg>(
       // unref'ed resource. Keep Node alive until disposal settles.
       const keepAlive = setInterval(() => {}, 60_000);
       try {
-        if (debounceTimer) clearTimeout(debounceTimer);
-        debounceTimer = undefined;
+        if (reconcileTick) clearImmediate(reconcileTick);
+        if (saveTimer) clearTimeout(saveTimer);
+        reconcileTick = undefined;
         const errors: unknown[] = [];
         const currentWatcher = watcher;
         watcher = undefined;
@@ -592,6 +677,11 @@ export async function runDevSupervisor<TBundlerCfg>(
         active = undefined;
         try {
           await current?.session.close();
+        } catch (error) {
+          errors.push(error);
+        }
+        try {
+          await clientListener?.close();
         } catch (error) {
           errors.push(error);
         }

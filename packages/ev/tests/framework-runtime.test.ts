@@ -6,8 +6,20 @@ import {
   createFrameworkRuntime,
   serializeFrameworkRuntimeExpression,
 } from "../src/_internal/build/output/framework-runtime.js";
+import { createHtmlClientRuntime } from "../src/_internal/build/output/html/framework-html-document.js";
 
 describe("createFrameworkRuntime", () => {
+  it("uses the embedded manifest when HTML transforms can customize Page modules", () => {
+    const output = createOutput(false);
+    const direct = createHtmlClientRuntime(output);
+    const transformed = createHtmlClientRuntime(output, [
+      { transformHtml() {} },
+    ]);
+    expect(direct.pages).toHaveProperty("dashboard");
+    expect(transformed.pages).toBeUndefined();
+    expect(JSON.parse(transformed.json)).toEqual(JSON.parse(direct.json));
+  });
+
   it("keeps SPA Pages inside the routing union", () => {
     const runtime = createFrameworkRuntime(createOutput(true));
 

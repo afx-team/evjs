@@ -213,7 +213,7 @@ describe("immutable dev API process coverage", () => {
     ]);
   });
 
-  it("drains requests and forwards queued GET, HEAD and POST once after readiness", async () => {
+  it("drains a CommonJS runtime and forwards queued requests once an ESM runtime with top-level await is ready", async () => {
     const cwd = await createServerProject();
     const launchCwd = process.cwd();
     expect(cwd).not.toBe(launchCwd);
@@ -227,11 +227,11 @@ describe("immutable dev API process coverage", () => {
     let rebuild = async () => {};
     let origin = "";
     const source = (revision: number) => `
-const fs = require("node:fs");
+${revision ? 'const fs = await import("node:fs");' : 'const fs = require("node:fs");'}
 console.log("loading:${revision}");
 console.log("cwd:" + process.cwd());
 if (${revision}) while (!fs.existsSync(${JSON.stringify(readyGate)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
-module.exports.fetch = async request => {
+const fetch = async request => {
   const body = await request.text();
   if (request.method === "POST") console.log("post:" + JSON.stringify(body));
   if (new URL(request.url).pathname === "/slow") {
@@ -239,7 +239,8 @@ module.exports.fetch = async request => {
     while (!fs.existsSync(${JSON.stringify(slowGate)})) await new Promise(resolve => setTimeout(resolve, 10));
   }
   return new Response(request.method === "HEAD" ? null : "${revision}:" + body, { headers: { "x-revision": "${revision}" } });
-};`;
+};
+${revision ? "export default { fetch };" : "module.exports = { default: { fetch } };"}`;
     mockedExeca.state.spawn = (command, arguments_, options) => {
       const child = Reflect.apply(execa, undefined, [
         command,
@@ -260,6 +261,10 @@ module.exports.fetch = async request => {
       async dev({ callbacks, config, plan }) {
         origin = `http://127.0.0.1:${config.server.dev.port}`;
         const build = async (revision: number) => {
+          await writeFile(
+            path.resolve(cwd, plan.output.serverDir, "package.json"),
+            JSON.stringify({ type: revision ? "module" : "commonjs" }),
+          );
           await emitServerBuild(
             cwd,
             plan,
@@ -268,7 +273,9 @@ module.exports.fetch = async request => {
             source(revision),
           );
           events.push(`rebuild:${revision}`);
-          await callbacks.onServerBundleReady();
+          await callbacks.onServerBundleReady(
+            revision ? undefined : "commonjs",
+          );
         };
         await build(0);
         rebuild = () => build(1);

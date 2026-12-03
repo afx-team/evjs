@@ -25,6 +25,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { withPageRoutingDefaults } from "../../ev/esm/_internal/build/discovery/convention-config.js";
 import { createClientRuntime } from "../../ev/src/_internal/build/output/framework-runtime.js";
 import { createUtoopackConfig } from "../src/adapter/config/create-config.js";
+import type { UtoopackDevWorkerOptions } from "../src/adapter/development/dev-worker-protocol.js";
 import { utoopackAdapter } from "../src/adapter/index.js";
 
 const utoopackMock = vi.hoisted(() => ({
@@ -42,24 +43,9 @@ const utoopackMock = vi.hoisted(() => ({
       ) => Promise<{ outputPath: string }>
     >(),
   markUtoopackProcessForBuild: vi.fn(),
-  workerClose: vi.fn(async () => {}),
-  startUtoopackDevWorker: vi.fn(
-    ({
-      config,
-      server,
-      onClientBuild,
-      onServerBuild,
-      onServerError,
-    }: {
-      config: ConfigComplete;
-      server: unknown;
-      onClientBuild?: (context: {
-        clientPaths: string[];
-        isRebuild: boolean;
-      }) => Promise<void>;
-      onServerBuild?: () => Promise<void>;
-      onServerError?: (error: Error) => void;
-    }) => {
+  sessionClose: vi.fn(async () => {}),
+  startUtoopackDevSession: vi.fn(
+    ({ config, server, onBuild, onServerError }: UtoopackDevWorkerOptions) => {
       let resolveReady!: (context: {
         port: number;
         hostname: string;
@@ -80,7 +66,10 @@ const utoopackMock = vi.hoisted(() => ({
       void runtime
         .serve({ config }, undefined, undefined, {
           ...(server as object),
-          onClientBuild,
+          onClientBuild: (context: {
+            clientPaths: string[];
+            isRebuild: boolean;
+          }) => onBuild?.({ kind: "client", context }),
           onReady(context: {
             port: number;
             hostname: string;
@@ -103,7 +92,7 @@ const utoopackMock = vi.hoisted(() => ({
         })
         .then(async () => {
           if (config.server && !utoopackMock.deferInitialServerBuild) {
-            await onServerBuild?.();
+            await onBuild?.({ kind: "server" });
           }
         })
         .catch((error) => {
@@ -117,7 +106,7 @@ const utoopackMock = vi.hoisted(() => ({
         done: new Promise<void>(() => {}),
         failure: new Promise<never>(() => {}),
         throwIfFailed() {},
-        close: utoopackMock.workerClose,
+        close: utoopackMock.sessionClose,
       };
     },
   ),
@@ -217,8 +206,8 @@ const utoopackMock = vi.hoisted(() => ({
   })),
 }));
 
-vi.mock("../src/adapter/development/dev-worker-client.js", () => ({
-  startUtoopackDevWorker: utoopackMock.startUtoopackDevWorker,
+vi.mock("../src/adapter/development/dev-session.js", () => ({
+  startUtoopackDevSession: utoopackMock.startUtoopackDevSession,
 }));
 
 vi.mock("../src/adapter/development/dev-process-mode.js", () => ({
@@ -291,7 +280,10 @@ async function startDevFixture(
   const initialAssets = ["root-old.js", "main.js"];
   utoopackMock.clientStats = clientStatsFor(initialAssets);
   await writeClientStats(cwd, initialAssets);
-  const config = await resolveProjectConfig(cwd, { routing: { mode: "spa" } });
+  const config = await resolveProjectConfig(cwd, {
+    dev: { port: await reserveClientDevMiddlewareUpstreamPort() },
+    routing: { mode: "spa" },
+  });
   const context = await createBuildContext(config, cwd);
   if (server) {
     const page = context.graph.pages.index;
@@ -304,7 +296,9 @@ async function startDevFixture(
   const outputs: BuildOutput[] = [];
   const facts: BundlerBuildFacts[] = [];
   const rebuildFlags: boolean[] = [];
+  const clientOutputLocks: boolean[] = [];
   const onServerBundleReady = vi.fn(async () => {});
+  const onServerBundleUnavailable = vi.fn();
   const callbacks = createFrameworkCallbacks({
     config,
     cwd,
@@ -322,9 +316,11 @@ async function startDevFixture(
     hooks: [],
     callbacks: {
       ...callbacks,
+      onServerBundleUnavailable,
       async onBuildFacts(snapshot, options) {
         facts.push(snapshot);
         rebuildFlags.push(options.isRebuild);
+        clientOutputLocks.push(options.clientOutputLocked === true);
         await beforePublish?.(options.isRebuild);
         return callbacks.onBuildFacts(snapshot, options);
       },
@@ -336,17 +332,23 @@ async function startDevFixture(
     outputs,
     facts,
     rebuildFlags,
+    clientOutputLocks,
     onServerBundleReady,
+    onServerBundleUnavailable,
     html: () =>
       fs.promises.readFile(path.join(cwd, "dist/client/index.html"), "utf-8"),
     clientBuild: (isRebuild = true) =>
-      utoopackMock.startUtoopackDevWorker.mock.calls
+      utoopackMock.startUtoopackDevSession.mock.calls
         .at(-1)?.[0]
-        .onClientBuild?.({ clientPaths: [], isRebuild }),
-    serverBuild: () =>
-      utoopackMock.startUtoopackDevWorker.mock.calls
+        .onBuild?.({ kind: "client", context: { clientPaths: [], isRebuild } }),
+    serverBuild: (diagnostic?: string) =>
+      utoopackMock.startUtoopackDevSession.mock.calls
         .at(-1)?.[0]
-        .onServerBuild?.(),
+        .onBuild?.({ kind: "server", diagnostic }),
+    projectBuild: (changedTargets: ("client" | "server")[]) =>
+      utoopackMock.startUtoopackDevSession.mock.calls
+        .at(-1)?.[0]
+        .onBuild?.({ kind: "project", changedTargets }),
   };
 }
 
@@ -390,8 +392,8 @@ afterEach(async () => {
   utoopackMock.deferInitialServerBuild = false;
   utoopackMock.deferInitialClientBuild = false;
   utoopackMock.analyze.mockReset();
-  utoopackMock.workerClose.mockClear();
-  utoopackMock.startUtoopackDevWorker.mockClear();
+  utoopackMock.sessionClose.mockClear();
+  utoopackMock.startUtoopackDevSession.mockClear();
   utoopackMock.markUtoopackProcessForBuild.mockClear();
   utoopackMock.requireUtoopack.mockClear();
   await Promise.all(
@@ -684,6 +686,7 @@ describe("utoopackAdapter dev", () => {
       expect(app.outputs).toHaveLength(1);
       expect(app.rebuildFlags).toEqual([false]);
       expect(app.onServerBundleReady).toHaveBeenCalledOnce();
+      expect(app.onServerBundleReady).toHaveBeenCalledWith("commonjs");
       // Server rebuilds reuse the captured client output, even while a new
       // client write has not yet reached its completion callback.
       await fs.promises.writeFile(
@@ -754,6 +757,46 @@ describe("utoopackAdapter dev", () => {
     await app.clientBuild();
     expect(app.outputs).toHaveLength(2);
     expect(await app.html()).toContain('src="/root-new.js"');
+  });
+
+  it("publishes a combined Project batch once and restarts the API only for server changes", async () => {
+    utoopackMock.deferInitialClientBuild = true;
+    utoopackMock.deferInitialServerBuild = true;
+    const app = await startDevFixture(true);
+    try {
+      await app.projectBuild(["client", "server"]);
+      expect(app.onServerBundleReady).toHaveBeenCalledTimes(1);
+      await writeClientStats(app.cwd, ["new.js", "main.js"]);
+      await app.projectBuild(["client"]);
+      expect(await app.html()).toContain('src="/new.js"');
+      expect(app.onServerBundleReady).toHaveBeenCalledTimes(1);
+      await app.projectBuild(["server"]);
+      expect(app.onServerBundleReady).toHaveBeenCalledTimes(2);
+      await app.projectBuild([]);
+      expect(app.onServerBundleReady).toHaveBeenCalledTimes(2);
+      expect(app.rebuildFlags).toEqual([false, true, true, true]);
+      expect(app.clientOutputLocks).toEqual([true, true, true, true]);
+    } finally {
+      await app.controller.close();
+    }
+  });
+
+  it("serves client output during an initial server diagnostic and starts the API after recovery", async () => {
+    utoopackMock.deferInitialServerBuild = true;
+    const app = await startDevFixture(true);
+    try {
+      await app.serverBuild("Missing module");
+      expect(await app.html()).toContain('src="/root-old.js"');
+      expect(app.onServerBundleUnavailable).toHaveBeenCalledWith(
+        "Missing module",
+      );
+      expect(app.onServerBundleReady).not.toHaveBeenCalled();
+      await app.serverBuild();
+      expect(app.onServerBundleReady).toHaveBeenCalledOnce();
+      expect(app.rebuildFlags).toEqual([false, true]);
+    } finally {
+      await app.controller.close();
+    }
   });
 
   it("gates initial server publication and reuses accepted server facts for client rebuilds", async () => {
@@ -862,7 +905,7 @@ describe("utoopackAdapter dev", () => {
       ).resolves.toBe("handled by Utoopack middleware");
       expect(controller.origin).toBe(`http://localhost:${port}`);
       expect(origins).toEqual([controller.origin]);
-      const workerOptions = utoopackMock.startUtoopackDevWorker.mock.calls.at(
+      const workerOptions = utoopackMock.startUtoopackDevSession.mock.calls.at(
         -1,
       )?.[0] as { server: { https: boolean; port: number } } | undefined;
       expect(workerOptions?.server.https).toBe(false);
@@ -892,9 +935,9 @@ describe("utoopackAdapter dev", () => {
       hooks: [],
     });
 
-    const publishing = utoopackMock.startUtoopackDevWorker.mock.calls
+    const publishing = utoopackMock.startUtoopackDevSession.mock.calls
       .at(-1)?.[0]
-      .onServerBuild?.();
+      .onBuild?.({ kind: "server" });
     const rejected = expect(publishing).rejects.toThrow("aborted");
     await expect(
       Promise.race([
@@ -908,7 +951,7 @@ describe("utoopackAdapter dev", () => {
       ]),
     ).resolves.toBeUndefined();
     await rejected;
-    expect(utoopackMock.workerClose).toHaveBeenCalledOnce();
+    expect(utoopackMock.sessionClose).toHaveBeenCalledOnce();
   });
 
   it("publishes completed server endpoint builds even when stats stay unchanged", async () => {
@@ -963,8 +1006,7 @@ describe("utoopackAdapter dev", () => {
         },
       });
       const onServerBuild =
-        utoopackMock.startUtoopackDevWorker.mock.calls.at(-1)?.[0]
-          .onServerBuild;
+        utoopackMock.startUtoopackDevSession.mock.calls.at(-1)?.[0].onBuild;
       if (!onServerBuild) throw new Error("Expected a server build callback.");
       const statsPath = path.join(cwd, "dist/server/stats.json");
       const statsBefore = await fs.promises.stat(statsPath, { bigint: true });
@@ -972,7 +1014,7 @@ describe("utoopackAdapter dev", () => {
         path.join(cwd, "dist/server/page-server-index.js"),
         "// Updated Page implementation without changing the asset inventory.\n",
       );
-      await onServerBuild();
+      await onServerBuild({ kind: "server" });
       expect(onBuildOutput).toHaveBeenCalledTimes(2);
       expect(onServerBundleReady).toHaveBeenCalledTimes(2);
       const statsAfter = await fs.promises.stat(statsPath, { bigint: true });
@@ -1009,7 +1051,7 @@ describe("utoopackAdapter dev", () => {
         }),
       );
 
-      await onServerBuild();
+      await onServerBuild({ kind: "server" });
       expect(onBuildOutput).toHaveBeenCalledTimes(3);
       expect(onServerBundleReady).toHaveBeenCalledTimes(3);
       expect(onBuildOutput.mock.calls[2]?.[0].server.renderers).toMatchObject({
@@ -1106,8 +1148,8 @@ describe("utoopackAdapter dev", () => {
     };
 
     const originalStart =
-      utoopackMock.startUtoopackDevWorker.getMockImplementation();
-    utoopackMock.startUtoopackDevWorker.mockImplementationOnce(() => ({
+      utoopackMock.startUtoopackDevSession.getMockImplementation();
+    utoopackMock.startUtoopackDevSession.mockImplementationOnce(() => ({
       ready: Promise.resolve({
         port: upstreamAddress.port,
         hostname: "127.0.0.1",
@@ -1117,7 +1159,7 @@ describe("utoopackAdapter dev", () => {
       done: new Promise<void>(() => {}),
       failure: new Promise<never>(() => {}),
       throwIfFailed() {},
-      close: utoopackMock.workerClose,
+      close: utoopackMock.sessionClose,
     }));
 
     const controller = await utoopackAdapter.dev({
@@ -1148,7 +1190,7 @@ describe("utoopackAdapter dev", () => {
       ]);
     } finally {
       if (originalStart) {
-        utoopackMock.startUtoopackDevWorker.mockImplementation(originalStart);
+        utoopackMock.startUtoopackDevSession.mockImplementation(originalStart);
       }
       await controller.close();
       await new Promise<void>((resolve) => upstream.close(() => resolve()));

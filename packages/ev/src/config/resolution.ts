@@ -418,7 +418,8 @@ export interface PageRoutingConfig {
   /**
    * Split SPA page route modules into dynamic `import()` chunks loaded on demand.
    *
-   * Valid only with `mode: "spa"`. Default: `false`.
+   * Production builds of multi-page SPAs split larger pages by default.
+   * Set false for eager imports or true to split every eligible page.
    */
   lazyRoutes?: boolean;
 }
@@ -699,13 +700,17 @@ const PUBLIC_PLUGIN_KEYS = new Set([
 const PUBLIC_BUNDLER_CONFIG_KEYS = new Set([
   "name",
   "capabilities",
+  "devClientListener",
   "build",
   "dev",
   "analyze",
 ]);
 const PUBLIC_BUNDLER_CAPABILITY_KEYS = new Set(["build", "dev"]);
 const PUBLIC_BUNDLER_BUILD_CAPABILITY_KEYS = new Set(["server", "rsc", "ppr"]);
-const PUBLIC_BUNDLER_DEV_CAPABILITY_KEYS = new Set(["clientMiddleware"]);
+const PUBLIC_BUNDLER_DEV_CAPABILITY_KEYS = new Set([
+  "clientMiddleware",
+  "spaPageChanges",
+]);
 
 function normalizePath(value: string): string {
   const withLeadingSlash = value.startsWith("/") ? value : `/${value}`;
@@ -1068,6 +1073,26 @@ function assertBundlerAdapter<TBundlerCfg = unknown>(
     bundlerConfig.capabilities,
     `${path}.capabilities`,
   );
+  if (bundlerConfig.devClientListener !== undefined) {
+    const listenerPath = `${path}.devClientListener`;
+    const listener = assertPlainConfigRecord(
+      bundlerConfig.devClientListener,
+      listenerPath,
+      "a development client listener object",
+    );
+    assertKnownConfigKeys(
+      listener,
+      new Set(["createSelfSignedCertificate"]),
+      listenerPath,
+      "createSelfSignedCertificate",
+    );
+    if (listener.createSelfSignedCertificate !== undefined) {
+      assertFunction(
+        listener.createSelfSignedCertificate,
+        `${listenerPath}.createSelfSignedCertificate`,
+      );
+    }
+  }
   assertFunction<BundlerAdapter<TBundlerCfg>["build"]>(
     bundlerConfig.build,
     `${path}.build`,
@@ -1092,7 +1117,7 @@ function validateBundlerConfigKeys(
     bundler,
     PUBLIC_BUNDLER_CONFIG_KEYS,
     path,
-    "name, capabilities, build, dev, or analyze",
+    "name, capabilities, devClientListener, build, dev, or analyze",
   );
 }
 
@@ -1132,11 +1157,10 @@ function validateBundlerCapabilities(value: unknown, path: string): void {
     dev,
     PUBLIC_BUNDLER_DEV_CAPABILITY_KEYS,
     `${path}.dev`,
-    "clientMiddleware",
+    "clientMiddleware or spaPageChanges",
   );
-  for (const key of PUBLIC_BUNDLER_DEV_CAPABILITY_KEYS) {
-    assertRequiredBoolean(dev[key], `${path}.dev.${key}`);
-  }
+  assertRequiredBoolean(dev.clientMiddleware, `${path}.dev.clientMiddleware`);
+  assertOptionalBoolean(dev.spaPageChanges, `${path}.dev.spaPageChanges`);
 }
 
 function assertRequiredBoolean(
@@ -2001,7 +2025,9 @@ function resolvePageRoutingConfig(
     ...(options.basepath !== undefined
       ? { basepath: assertPageRoutingBasepath(options.basepath) }
       : {}),
-    ...(options.lazyRoutes === true ? { lazyRoutes: true } : {}),
+    ...(options.lazyRoutes !== undefined
+      ? { lazyRoutes: options.lazyRoutes }
+      : {}),
     html:
       options.html === undefined
         ? defaultHtml
