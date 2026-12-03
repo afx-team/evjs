@@ -3,6 +3,8 @@ import type { HtmlDocument } from "../../../plugin/index.js";
 
 const scriptPath = "/.well-known/evjs/session.js";
 const eventsPath = "/.well-known/evjs/session";
+export const devSessionStartingMessage =
+  "[evjs] Development session is starting.";
 
 export function addDevSessionScript(
   doc: HtmlDocument,
@@ -48,6 +50,14 @@ export function createDevSessionNotifications() {
   const streams = new Set<ServerResponse>();
   let sessionId: string | undefined;
   return {
+    startingDocument(request: IncomingMessage): string | undefined {
+      if (
+        request.method === "GET" &&
+        request.headers.accept?.includes("text/html")
+      ) {
+        return `<!doctype html><meta charset="utf-8"><title>Starting evjs</title><script src="${scriptPath}" defer></script><p>${devSessionStartingMessage}</p>`;
+      }
+    },
     handle(request: IncomingMessage, response: ServerResponse): boolean {
       if (request.method !== "GET") return false;
       if (request.url === scriptPath) {
