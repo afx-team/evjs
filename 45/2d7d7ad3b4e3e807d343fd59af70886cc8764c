@@ -1,0 +1,19 @@
+packages/bundler-webpack/tests/adapter.test.ts
+  s_b28cb6bbe1b3ac::t_5e92945015c707 384,401,410,2765,2771,2785-2786,2788,2796,2843,2849,2876-2877,3047,3053,3100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "452d7d7ad3b4e3e807d343fd59af70886cc8764c",
+  "prompts": {},
+  "sessions": {
+    "s_b28cb6bbe1b3ac": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a37-0011-7703-b289-13a9c60cfa88",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}
