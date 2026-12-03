@@ -1119,7 +1119,7 @@ describe("workspace package surface", () => {
       "Failed and semantically unchanged candidates never run setup",
     );
     expect(rootContributing).toContain(
-      "candidate is published and set up as a new immutable Session",
+      "after the adapter confirms the generated entry revision",
     );
     expect(rootArchitecture).toContain(
       "Publishing paths—build, prepare, analysis capture, and accepted development",

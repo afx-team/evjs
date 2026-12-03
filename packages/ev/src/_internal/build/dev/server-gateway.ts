@@ -99,7 +99,8 @@ export async function startDevServerGateway(
   );
   options.signal.throwIfAborted();
 
-  let state: "suspended" | "holding" | "ready" | "failed" | "closed" = "suspended";
+  let state: "suspended" | "holding" | "ready" | "failed" | "closed" =
+    "suspended";
   let unavailableReason: unknown;
   let upstreamPort = 0;
   let closePromise: Promise<void> | undefined;

@@ -148,8 +148,12 @@ certificate's subject alternative names.
 - Generated `.ev`, `dist`, and type-declaration output is ignored as a source
   of changes.
 
-With Utoopack, adding a route or changing page configuration keeps the browser
-address while the development session restarts. Requests during the switch
+With Utoopack, adding, moving, or removing a client-rendered SPA page can keep
+the running compiler and API process. This applies to projects without plugins
+or server functions when the server routes and compiler settings stay the same.
+Visible pages reload after the new route table is ready in the browser build
+and API process. Other semantic changes keep the browser
+address while the development session restarts. Requests during that switch
 can briefly return 503. Visible pages automatically reload once the new session
 is ready, then receive normal HMR updates. A background tab checks the session
 when you return to it.

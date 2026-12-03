@@ -225,7 +225,10 @@ export interface BundlerDevContext<TBundlerCfg = unknown>
      */
     onBuildFacts: (
       facts: BundlerBuildFacts,
-      options: { readonly isRebuild: boolean; readonly clientOutputLocked?: boolean },
+      options: {
+        readonly isRebuild: boolean;
+        readonly clientOutputLocked?: boolean;
+      },
     ) => Promise<BundlerBuildFactsDisposition>;
     /** Notify the framework that this session's server bundle is ready. */
     onServerBundleReady: () => Promise<void>;

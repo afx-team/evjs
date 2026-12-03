@@ -577,16 +577,25 @@ export async function runDevSupervisor<TBundlerCfg>(
           continue;
         }
         const current = active;
-        const pageChange = current && selectDevSpaPageChange(current.revision, prepared);
-        if (current && pageChange && await current.session.refreshSpaPages(prepared, pageChange, () =>
-          publishFrameworkRevision({
-            cwd: options.cwd,
-            generatedIR: pageChange.generatedIR,
-            graph: prepared.graph,
-            syncRouteTypes: true,
-          }),
-        )) {
-          active = { ...current, revision: prepared, fingerprint: prepared.semanticFingerprint };
+        const pageChange =
+          current && selectDevSpaPageChange(current.revision, prepared);
+        if (
+          current &&
+          pageChange &&
+          (await current.session.refreshSpaPages(prepared, pageChange, () =>
+            publishFrameworkRevision({
+              cwd: options.cwd,
+              generatedIR: pageChange.generatedIR,
+              graph: prepared.graph,
+              syncRouteTypes: true,
+            }),
+          ))
+        ) {
+          active = {
+            ...current,
+            revision: prepared,
+            fingerprint: prepared.semanticFingerprint,
+          };
           retainedFailedDependencies.clear();
           continue;
         }

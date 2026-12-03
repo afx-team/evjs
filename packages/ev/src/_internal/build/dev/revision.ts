@@ -264,9 +264,13 @@ export async function prepareDevRevision<TBundlerCfg>(
     .filter(([, kind]) => kind === "opaque")
     .map(([file]) => file)
     .sort();
-  const opaqueFingerprint = createHash("sha256").update(JSON.stringify(
-    opaqueDependencies.map((file) => [file, readWatchInputSnapshot(file)]),
-  )).digest("hex");
+  const opaqueFingerprint = createHash("sha256")
+    .update(
+      JSON.stringify(
+        opaqueDependencies.map((file) => [file, readWatchInputSnapshot(file)]),
+      ),
+    )
+    .digest("hex");
   const semanticFingerprint = createDevSemanticFingerprint({
     applicationPluginSettings,
     bundlerName: bundler.name,

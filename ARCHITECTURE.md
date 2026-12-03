@@ -257,10 +257,15 @@ Built-in adapters under `@evjs/ev/deployment` can additionally emit:
 
 Normal component, style, and asset edits stay on the bundler HMR/watch path.
 A long-lived Supervisor owns framework dependency watching, reserved ports,
-signals, and a sequence of immutable development Sessions. Each Session owns
-one fixed config, CoreGraph, BuildPlan, plugin-hook set, generated IR image,
-and bundler controller; adapters are never asked to replace those inputs in
-place.
+signals, and the active development Session. Each Session owns fixed compiler
+inputs, plugin hooks, and a bundler controller. Utoopack can adopt a new
+framework output snapshot for client-rendered SPA routes when its compiler
+configuration and server entry sources are identical. This path requires a
+plugin-free application without server functions. The framework embeds a fresh
+marker in the generated browser entry and checks it against the emitted entry
+assets while the adapter holds its write queue. Publication updates route
+metadata in the API child and then notifies visible documents. Other semantic
+changes replace the Session.
 
 The Utoopack client listens on a private loopback port. The Supervisor retains
 the public HTTP(S) listener across Session replacement and attaches each ready
@@ -318,7 +323,7 @@ generated IR image without writing them, and computes a stable semantic
 fingerprint that excludes volatile fields such as `buildId`.
 
 If the fingerprint is unchanged, the active Session remains in place. If it
-changes, the Supervisor closes the old Session completely, publishes the
+changes outside that SPA update path, the Supervisor closes the old Session completely, publishes the
 candidate generated image, and starts a new Session. Preparation failure keeps
 the old Session active and is retried only after another real input change.
 Once replacement begins, failure is fail-stop because the old Session has

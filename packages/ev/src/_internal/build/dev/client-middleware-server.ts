@@ -237,7 +237,8 @@ export async function startDevClientListener(
     failure,
     close,
     refreshDocument(id, signal) {
-      if (target?.signal === signal && !signal.aborted) notifications?.update(id);
+      if (target?.signal === signal && !signal.aborted)
+        notifications?.update(id);
     },
     attach(session) {
       if (closing || target || session.signal.aborted) {

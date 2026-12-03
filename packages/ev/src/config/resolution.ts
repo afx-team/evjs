@@ -706,7 +706,10 @@ const PUBLIC_BUNDLER_CONFIG_KEYS = new Set([
 ]);
 const PUBLIC_BUNDLER_CAPABILITY_KEYS = new Set(["build", "dev"]);
 const PUBLIC_BUNDLER_BUILD_CAPABILITY_KEYS = new Set(["server", "rsc", "ppr"]);
-const PUBLIC_BUNDLER_DEV_CAPABILITY_KEYS = new Set(["clientMiddleware"]);
+const PUBLIC_BUNDLER_DEV_CAPABILITY_KEYS = new Set([
+  "clientMiddleware",
+  "spaPageChanges",
+]);
 
 function normalizePath(value: string): string {
   const withLeadingSlash = value.startsWith("/") ? value : `/${value}`;
@@ -1153,11 +1156,10 @@ function validateBundlerCapabilities(value: unknown, path: string): void {
     dev,
     PUBLIC_BUNDLER_DEV_CAPABILITY_KEYS,
     `${path}.dev`,
-    "clientMiddleware",
+    "clientMiddleware or spaPageChanges",
   );
-  for (const key of PUBLIC_BUNDLER_DEV_CAPABILITY_KEYS) {
-    assertRequiredBoolean(dev[key], `${path}.dev.${key}`);
-  }
+  assertRequiredBoolean(dev.clientMiddleware, `${path}.dev.clientMiddleware`);
+  assertOptionalBoolean(dev.spaPageChanges, `${path}.dev.spaPageChanges`);
 }
 
 function assertRequiredBoolean(
