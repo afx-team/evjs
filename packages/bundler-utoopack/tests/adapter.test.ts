@@ -293,6 +293,7 @@ async function startDevFixture(
   const outputs: BuildOutput[] = [];
   const facts: BundlerBuildFacts[] = [];
   const rebuildFlags: boolean[] = [];
+  const clientOutputLocks: boolean[] = [];
   const onServerBundleReady = vi.fn(async () => {});
   const onServerBundleUnavailable = vi.fn();
   const callbacks = createFrameworkCallbacks({
@@ -316,6 +317,7 @@ async function startDevFixture(
       async onBuildFacts(snapshot, options) {
         facts.push(snapshot);
         rebuildFlags.push(options.isRebuild);
+        clientOutputLocks.push(options.clientOutputLocked === true);
         await beforePublish?.(options.isRebuild);
         return callbacks.onBuildFacts(snapshot, options);
       },
@@ -327,6 +329,7 @@ async function startDevFixture(
     outputs,
     facts,
     rebuildFlags,
+    clientOutputLocks,
     onServerBundleReady,
     onServerBundleUnavailable,
     html: () =>
@@ -768,6 +771,7 @@ describe("utoopackAdapter dev", () => {
       await app.projectBuild([]);
       expect(app.onServerBundleReady).toHaveBeenCalledTimes(2);
       expect(app.rebuildFlags).toEqual([false, true, true, true]);
+      expect(app.clientOutputLocks).toEqual([true, true, true, true]);
     } finally {
       await app.controller.close();
     }
