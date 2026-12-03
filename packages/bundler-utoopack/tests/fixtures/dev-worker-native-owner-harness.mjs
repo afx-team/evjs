@@ -102,6 +102,7 @@ async function runSession(
   let releasePublication;
   let publicationBlocked = false;
   let clientPublished = false;
+  let serverPublished = false;
   let beginClientPublication;
   const clientPublication = new Promise((resolve) => {
     beginClientPublication = resolve;
@@ -117,21 +118,28 @@ async function runSession(
   const handle = startUtoopackDevWorker({
     cwd,
     config,
-    async onClientBuild({ clientPaths }) {
-      const stats = await fs.promises.readFile(
-        path.join(cwd, "dist/client/stats.json"),
-        "utf8",
-      );
-      if (!clientPaths.length || !stats.includes("entrypoints")) {
-        throw new Error(
-          "Client publication ran before its outputs were ready.",
+    async onBuild(batch) {
+      if (batch.kind === "client" || batch.changedTargets?.includes("client")) {
+        const stats = await fs.promises.readFile(
+          path.join(cwd, "dist/client/stats.json"),
+          "utf8",
         );
+        if (
+          !(batch.context?.clientPaths.length ?? true) ||
+          !stats.includes("entrypoints")
+        ) {
+          throw new Error(
+            "Client publication ran before its outputs were ready.",
+          );
+        }
+        clientPublished = true;
+        beginClientPublication();
+        if (blockClientPublication) await publicationGate;
       }
-      clientPublished = true;
-      beginClientPublication();
-      if (blockClientPublication) await publicationGate;
-    },
-    async onServerBuild() {
+      if (
+        !(batch.kind === "server" || batch.changedTargets?.includes("server"))
+      )
+        return;
       try {
         const stats = JSON.parse(
           await fs.promises.readFile(
@@ -155,6 +163,7 @@ async function runSession(
       publicationBlocked = blockPublication;
       beginPublication();
       if (blockPublication) await publicationGate;
+      serverPublished = true;
     },
     onServerError: rejectPublication,
     server: {
@@ -165,11 +174,11 @@ async function runSession(
     },
   });
   try {
-    if (blockClientPublication) {
-      await clientPublication;
+    if (blockClientPublication || blockPublication) {
+      await (blockClientPublication ? clientPublication : publication);
       await handle.close();
       await handle.done;
-      return;
+      return { port, publicationClosed: publicationBlocked };
     }
     const ready = await handle.ready;
     if (!clientPublished)
@@ -181,7 +190,8 @@ async function runSession(
     if (!stats.includes("entrypoints")) {
       throw new Error("Native owner did not write Utoopack entrypoint stats.");
     }
-    if (config.server) await publication;
+    if (config.server && !serverPublished)
+      throw new Error("Dev server reported ready before server publication.");
     await handle.close();
     await handle.done;
     await assertPortAvailable(ready.port);

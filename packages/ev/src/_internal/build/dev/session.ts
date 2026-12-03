@@ -383,6 +383,9 @@ export async function startDevSession<TBundlerCfg>(
               : ("published" as const),
           );
         },
+        onServerBundleUnavailable(diagnostic) {
+          if (!closing) apiGateway?.fail(new Error(diagnostic));
+        },
         async onServerBundleReady() {
           if (closing || abortController.signal.aborted) return;
           const state: DevApiRuntimeState<TBundlerCfg> = {

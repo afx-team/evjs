@@ -4,10 +4,15 @@ import type { UtoopackModuleReferenceConfig } from "../src/adapter/config/module
 import {
   runUtoopackBuild,
   runUtoopackDevServer,
+  tryRunUtoopackMixedProject,
 } from "../src/adapter/execution/utoopack.js";
 
 const PROJECT_PATH = "/workspace/apps/example";
 const config = {} as ConfigComplete;
+const mixedConfig: ConfigComplete = {
+  entry: [],
+  server: { entry: "./server.ts" },
+};
 
 describe("Utoopack runtime invocation", () => {
   const referenceConfig: UtoopackModuleReferenceConfig = {
@@ -92,5 +97,76 @@ describe("Utoopack runtime invocation", () => {
       returnHandle: true,
       handleSignals: false,
     });
+  });
+
+  it("selects a single mixed Project only with an explicit compatible publication API", async () => {
+    const handle = { close: vi.fn(async () => {}) };
+    const serve = vi.fn(async () => handle);
+    const publish = vi.fn(async () => {});
+    for (const version of [undefined, 2]) {
+      expect(
+        await tryRunUtoopackMixedProject(
+          { serve, devServerBuildPublicationVersion: version },
+          mixedConfig,
+          PROJECT_PATH,
+          { port: 3000 },
+          publish,
+        ),
+      ).toBeUndefined();
+    }
+    expect(serve).not.toHaveBeenCalled();
+    expect(
+      await tryRunUtoopackMixedProject(
+        { serve, devServerBuildPublicationVersion: 1 },
+        mixedConfig,
+        PROJECT_PATH,
+        { port: 3000 },
+        publish,
+      ),
+    ).toBe(handle);
+    expect(serve).toHaveBeenCalledWith(
+      { config: mixedConfig },
+      PROJECT_PATH,
+      undefined,
+      expect.objectContaining({
+        onBuild: expect.any(Function),
+        returnHandle: true,
+      }),
+    );
+  });
+
+  it("allows fallback after an initial compilation error, and propagates cleanup and host failures", async () => {
+    const diagnostic = Object.assign(new Error("missing import"), {
+      name: "ModuleBuildError",
+    });
+    const cleanup = new AggregateError([
+      diagnostic,
+      new Error("lock release failed"),
+    ]);
+    const serve = vi
+      .fn()
+      .mockRejectedValueOnce(diagnostic)
+      .mockRejectedValueOnce(cleanup)
+      .mockImplementationOnce(async (_input, _cwd, _root, options) => {
+        await options.onBuild({
+          clientPaths: [],
+          isRebuild: false,
+          revision: 1,
+          changedTargets: ["client", "server"],
+        });
+      });
+    const run = () =>
+      tryRunUtoopackMixedProject(
+        { serve, devServerBuildPublicationVersion: 1 },
+        mixedConfig,
+        PROJECT_PATH,
+        { port: 3000 },
+        async () => {
+          throw diagnostic;
+        },
+      );
+    await expect(run()).resolves.toBeUndefined();
+    await expect(run()).rejects.toBe(cleanup);
+    await expect(run()).rejects.toBe(diagnostic);
   });
 });

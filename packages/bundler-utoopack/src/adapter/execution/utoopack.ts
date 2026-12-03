@@ -12,11 +12,22 @@ import { assertUtoopackModuleReferenceSupport } from "../config/module-reference
 
 export type UtoopackClientBuildContext = DevServerClientBuildContext;
 
+// Older supported Pack releases expose only onClientBuild.
+export interface UtoopackProjectBuildContext
+  extends DevServerClientBuildContext {
+  revision: number;
+  changedTargets: ("client" | "server")[];
+}
+type ProjectServerOptions = StartServerOptions & {
+  onBuild?(context: UtoopackProjectBuildContext): Promise<void>;
+};
+
 type UtoopackBuildRuntime = Pick<typeof import("@utoo/pack"), "build"> & {
   moduleReferencesVersion?: number;
 };
 type UtoopackDevRuntime = {
   moduleReferencesVersion?: number;
+  devServerBuildPublicationVersion?: number;
   serve(
     options: { config: ConfigComplete },
     projectPath: string,
@@ -38,7 +49,7 @@ export function runUtoopackDevServer(
   runtime: UtoopackDevRuntime,
   config: ConfigComplete,
   projectPath: string,
-  serverOptions: StartServerOptions,
+  serverOptions: ProjectServerOptions,
 ): Promise<Pick<DevServerHandle, "close">> {
   assertUtoopackModuleReferenceSupport(runtime, config);
   return runtime.serve({ config }, projectPath, undefined, {
@@ -46,4 +57,38 @@ export function runUtoopackDevServer(
     handleSignals: false,
     returnHandle: true,
   });
+}
+
+/** A failed first server compilation falls back to isolated Projects so the
+ * client can serve diagnostics and keep watching its healthy pages. Pack closes
+ * the failed Project before rejecting. Host and cleanup errors remain fatal. */
+export async function tryRunUtoopackMixedProject(
+  runtime: UtoopackDevRuntime,
+  config: ConfigComplete,
+  projectPath: string,
+  serverOptions: StartServerOptions,
+  publish: (context: UtoopackProjectBuildContext) => Promise<void>,
+): Promise<Pick<DevServerHandle, "close"> | undefined> {
+  if (!config.server?.entry || runtime.devServerBuildPublicationVersion !== 1) {
+    return undefined;
+  }
+  let publicationStarted = false;
+  try {
+    return await runUtoopackDevServer(runtime, config, projectPath, {
+      ...serverOptions,
+      onBuild(context) {
+        publicationStarted = true;
+        return publish(context);
+      },
+    });
+  } catch (error) {
+    if (
+      !publicationStarted &&
+      error instanceof Error &&
+      error.name === "ModuleBuildError"
+    ) {
+      return undefined;
+    }
+    throw error;
+  }
 }

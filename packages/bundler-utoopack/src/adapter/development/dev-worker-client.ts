@@ -27,8 +27,7 @@ const DEFAULT_NATIVE_OWNER_WORKER_URL = new URL(
 
 interface PreparedWorkerOptions {
   workerOptions: UtoopackDevWorkerSessionOptions;
-  onServerBuild?: UtoopackDevWorkerOptions["onServerBuild"];
-  onClientBuild?: UtoopackDevWorkerOptions["onClientBuild"];
+  onBuild?: UtoopackDevWorkerOptions["onBuild"];
   onServerError?: UtoopackDevWorkerOptions["onServerError"];
   pathRewriteFunctions: ReadonlyMap<
     number,
@@ -107,12 +106,7 @@ function assertHostDoesNotOwnUtoopackBinding(): void {
 export function prepareUtoopackDevWorkerOptions(
   options: UtoopackDevWorkerOptions,
 ): PreparedWorkerOptions {
-  const {
-    onServerBuild,
-    onClientBuild,
-    onServerError,
-    ...serializableOptions
-  } = options;
+  const { onBuild, onServerError, ...serializableOptions } = options;
   const pathRewriteFunctions = new Map<
     number,
     Extract<PathRewrite, (path: string) => string>
@@ -142,8 +136,7 @@ export function prepareUtoopackDevWorkerOptions(
     return {
       workerOptions: structuredClone(candidate),
       pathRewriteFunctions,
-      onServerBuild,
-      onClientBuild,
+      onBuild,
       onServerError,
     };
   } catch (error) {
@@ -299,16 +292,12 @@ class UtoopackNativeOwner {
       }
       return;
     }
-    if (message.type === "server-build" || message.type === "client-build") {
+    if (message.type === "build") {
       void (async () => {
         let error: string | undefined;
         try {
           if (!session.closing) {
-            if (message.type === "client-build") {
-              await session.prepared.onClientBuild?.(message.context);
-            } else {
-              await session.prepared.onServerBuild?.();
-            }
+            await session.prepared.onBuild?.(message.publication);
           }
         } catch (cause) {
           error = normalizeError(cause).message;
@@ -317,10 +306,7 @@ class UtoopackNativeOwner {
         // leave the native write queue waiting on the host.
         if (this.activeSession === session && !session.doneSettled) {
           this.postMessage({
-            type:
-              message.type === "client-build"
-                ? "client-published"
-                : "server-published",
+            type: "published",
             sessionId: session.id,
             buildId: message.buildId,
             error,

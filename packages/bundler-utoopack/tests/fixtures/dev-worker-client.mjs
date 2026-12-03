@@ -13,8 +13,7 @@ parentPort.on("message", (message) => {
   }
   if (message?.type === "close") closeSession(message.sessionId);
   if (
-    (message?.type === "server-published" ||
-      message?.type === "client-published") &&
+    message?.type === "published" &&
     activeSession?.id === message.sessionId
   ) {
     if (message.error) {
@@ -87,17 +86,21 @@ function startSession(sessionId, options) {
 function sendBuild(session, buildId) {
   const target = session.options.config.define.TEST_BUILD_TARGET;
   parentPort.postMessage({
-    type: `${target}-build`,
+    type: "build",
     sessionId: session.id,
     buildId,
-    ...(target === "client"
-      ? {
-          context: {
-            clientPaths: [`main-${buildId}.js`],
-            isRebuild: buildId > 1,
-          },
-        }
-      : {}),
+    publication:
+      target === "client"
+        ? {
+            kind: "client",
+            context: {
+              clientPaths: [`main-${buildId}.js`],
+              isRebuild: buildId > 1,
+            },
+          }
+        : target === "project"
+          ? { kind: "project", changedTargets: ["client", "server"] }
+          : { kind: "server" },
   });
 }
 

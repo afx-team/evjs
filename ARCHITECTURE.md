@@ -283,9 +283,16 @@ Session before starting its successor.
 The Utoopack adapter keeps one native-owner Worker for the lifetime of
 `ev dev`. That Worker is the only development realm that loads Utoopack's
 native binding: it registers the process-global loader scheduler and owns all
-native Projects. Sessions own a client HMR Project and, when needed, a server
-Project with separate cache locks and private auxiliary output. Only the server
-Project writes canonical server assets. It subscribes to endpoint changes,
+native Projects. On Pack versions with awaited project-wide build publication,
+a full-stack Session uses one Project for client HMR and server output. Pack
+holds its write queue until the framework publishes both outputs and the API
+is ready. Each batch identifies which targets changed. Client-only edits
+refresh HTML and assets without restarting the API.
+
+Earlier Pack versions, and mixed Sessions whose first compilation fails before
+publication, use a client HMR Project and a server Project with separate cache
+locks and private auxiliary output. Only the server Project writes canonical
+server assets on this path. It subscribes to endpoint changes,
 awaits endpoint writes and complete stats, and waits for the host to finish
 publication and API readiness before writing the next batch. The first
 batch publishes even with compile diagnostics so client pages remain available;

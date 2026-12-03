@@ -200,11 +200,15 @@ async function startUtoopackDev(
   const worker = startUtoopackDevWorker({
     cwd,
     config: utoopackConfig,
-    async onClientBuild({ isRebuild }) {
-      await controller.processClientBuild(isRebuild);
-    },
-    async onServerBuild() {
-      await controller.processServerBuild();
+    onBuild(publication) {
+      switch (publication.kind) {
+        case "client":
+          return controller.processClientBuild(publication.context.isRebuild);
+        case "server":
+          return controller.processServerBuild(publication.diagnostic);
+        case "project":
+          return controller.processProjectBuild(publication.changedTargets);
+      }
     },
     onServerError(error) {
       logger.error`Failed to process Utoopack server rebuild: ${error}`;
@@ -223,6 +227,7 @@ async function startUtoopackDev(
     worker,
     onBuildFacts: callbacks.onBuildFacts,
     onServerBundleReady: callbacks.onServerBundleReady,
+    onServerBundleUnavailable: callbacks.onServerBundleUnavailable,
   });
   if (signal.aborted) {
     void controller
@@ -388,6 +393,7 @@ class UtoopackDevController implements BundlerDevController {
       worker: UtoopackDevWorkerHandle;
       onBuildFacts: BundlerDevContext<ConfigComplete>["callbacks"]["onBuildFacts"];
       onServerBundleReady: BundlerDevContext<ConfigComplete>["callbacks"]["onServerBundleReady"];
+      onServerBundleUnavailable?: BundlerDevContext<ConfigComplete>["callbacks"]["onServerBundleUnavailable"];
     },
   ) {
     this.clientFactsReady = Promise.race([
@@ -460,7 +466,31 @@ class UtoopackDevController implements BundlerDevController {
     return this.closePromise;
   }
 
-  processServerBuild(): Promise<void> {
+  processProjectBuild(targets: ("client" | "server")[]): Promise<void> {
+    return this.enqueueDevWork(async () => {
+      if (this.closed) return;
+      const stats = new UtoopackManifestGenerator(
+        this.options.cwd,
+        this.options.plan,
+      );
+      if (!this.acceptedFacts || targets.includes("client")) {
+        this.clientFacts = await stats.collectBuildFacts({
+          environment: "client",
+        });
+      }
+      const refreshServer = !this.acceptedFacts || targets.includes("server");
+      const serverFacts = refreshServer
+        ? await stats.collectBuildFacts({ environment: "server" })
+        : this.acceptedFacts;
+      // Explicit native writes can regenerate HTML even when neither side changed.
+      await this.publishBuildFacts(
+        this.combineFacts(serverFacts),
+        refreshServer,
+      );
+    });
+  }
+
+  processServerBuild(diagnostic?: string): Promise<void> {
     if (this.closed) return Promise.resolve();
     return this.enqueueDevWork(async () => {
       await this.clientFactsReady;
@@ -469,7 +499,13 @@ class UtoopackDevController implements BundlerDevController {
         this.options.cwd,
         this.options.plan,
       ).collectBuildFacts({ environment: "server" });
-      await this.publishBuildFacts(this.combineFacts(serverFacts), true);
+      const disposition = await this.publishBuildFacts(
+        this.combineFacts(serverFacts),
+        diagnostic === undefined,
+      );
+      if (diagnostic && disposition === "published" && !this.closed) {
+        this.options.onServerBundleUnavailable?.(diagnostic);
+      }
     });
   }
 

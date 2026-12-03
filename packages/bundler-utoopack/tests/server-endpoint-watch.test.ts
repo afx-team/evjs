@@ -176,6 +176,9 @@ describe("Utoopack server endpoint watch", () => {
       // The first batch still publishes so client pages are not blocked.
       await f.watch.ready;
       expect(f.onError).toHaveBeenCalledOnce();
+      expect(f.onBuild).toHaveBeenCalledWith(
+        expect.stringContaining("Broken module"),
+      );
       expect(f.onBuild).toHaveBeenCalledOnce();
       expect(f.project.writeAllEntrypointsToDisk).toHaveBeenCalledOnce();
       a.write.mockResolvedValueOnce(written(diagnosticIssues));
@@ -191,6 +194,7 @@ describe("Utoopack server endpoint watch", () => {
       expect(f.onBuild).toHaveBeenCalledOnce();
       a.changes.push({ issues: [] });
       await vi.waitFor(() => expect(f.onBuild).toHaveBeenCalledTimes(2));
+      expect(f.onBuild).toHaveBeenLastCalledWith(undefined);
     } finally {
       await f.watch.close();
     }

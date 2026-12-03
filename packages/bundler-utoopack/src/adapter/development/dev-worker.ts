@@ -4,9 +4,10 @@ import type { DevServerReadyContext } from "@utoo/pack";
 import { assertUtoopackModuleReferenceSupport } from "../config/module-references.js";
 import {
   runUtoopackDevServer,
-  type UtoopackClientBuildContext,
+  tryRunUtoopackMixedProject,
 } from "../execution/utoopack.js";
 import {
+  type DevBuildPublication,
   PATH_REWRITE_BUFFER_BYTES,
   PATH_REWRITE_HEADER_INTS,
   PATH_REWRITE_TIMEOUT_MS,
@@ -36,6 +37,7 @@ interface ActiveSession {
 
 type UtoopackDevRuntime = Pick<typeof import("@utoo/pack"), "serve"> & {
   moduleReferencesVersion?: number;
+  devServerBuildPublicationVersion?: number;
 };
 
 const require = createRequire(import.meta.url);
@@ -71,10 +73,7 @@ function observeSchedulerFailure(
 function enqueueCommand(command: UtoopackDevWorkerCommand): void {
   // Publication acknowledgements must bypass start/close, which can themselves
   // be waiting for the current publication to finish.
-  if (
-    command.type === "server-published" ||
-    command.type === "client-published"
-  ) {
+  if (command.type === "published") {
     const session = activeSession;
     const publication =
       session?.id === command.sessionId
@@ -98,10 +97,7 @@ function enqueueCommand(command: UtoopackDevWorkerCommand): void {
 }
 
 async function executeCommand(
-  command: Exclude<
-    UtoopackDevWorkerCommand,
-    { type: "server-published" | "client-published" }
-  >,
+  command: Exclude<UtoopackDevWorkerCommand, { type: "published" }>,
 ): Promise<void> {
   if (ownerExiting) return;
   if (command.type === "start") {
@@ -137,53 +133,68 @@ async function startSession(
   activeSession = session;
   installPathRewriteBridges(sessionId, options);
 
-  if (options.config.server) {
-    session.serverProject = await startUtoopackServerProject({
-      cwd: options.cwd,
-      config: options.config,
-      onBuild: () => publishBuild(session),
-      onError(error) {
-        if (!session.closing) {
-          postMessage({
-            type: "server-error",
-            sessionId,
-            message: error instanceof Error ? error.message : String(error),
-          });
-        }
-      },
-    });
-    void session.serverProject.failure.catch((error: unknown) => {
-      if (!session.closing) failOwner(error, sessionId);
-    });
-  }
   let readyContext: DevServerReadyContext | undefined;
   let spaHistoryFallbackUpdated = false;
   let clientBuildReceived = false;
+  const serverOptions = {
+    ...options.server,
+    onReady(context: DevServerReadyContext) {
+      if (context.clientPaths.length && !clientBuildReceived) {
+        throw new Error(
+          "[evjs] Utoopack reported readiness before publishing its initial build.",
+        );
+      }
+      spaHistoryFallbackUpdated = updateSpaHistoryFallback(options, context);
+      readyContext = context;
+    },
+  };
   try {
-    session.client = await runUtoopackDevServer(
+    session.client = await tryRunUtoopackMixedProject(
       runtime,
-      createUtoopackClientDevConfig(options.config, options.cwd),
+      options.config,
       options.cwd,
-      {
-        ...options.server,
-        onClientBuild(context) {
-          clientBuildReceived = true;
-          return publishBuild(session, context);
-        },
-        async onReady(context: DevServerReadyContext) {
-          if (context.clientPaths.length && !clientBuildReceived) {
-            throw new Error(
-              "[evjs] This @utoo/pack version does not support onClientBuild. Upgrade to a version that provides the client build callback.",
-            );
-          }
-          spaHistoryFallbackUpdated = updateSpaHistoryFallback(
-            options,
-            context,
-          );
-          readyContext = context;
-        },
+      serverOptions,
+      ({ changedTargets }) => {
+        clientBuildReceived = true;
+        return publishBuild(session, { kind: "project", changedTargets });
       },
     );
+    if (!session.client && !session.closing) {
+      if (options.config.server) {
+        session.serverProject = await startUtoopackServerProject({
+          cwd: options.cwd,
+          config: options.config,
+          onBuild: (diagnostic) =>
+            publishBuild(session, { kind: "server", diagnostic }),
+          onError(error) {
+            if (!session.closing)
+              postMessage({
+                type: "server-error",
+                sessionId,
+                message: error instanceof Error ? error.message : String(error),
+              });
+          },
+        });
+        void session.serverProject.failure.catch((error: unknown) => {
+          if (!session.closing) failOwner(error, sessionId);
+        });
+      }
+      session.client = await runUtoopackDevServer(
+        runtime,
+        createUtoopackClientDevConfig(options.config, options.cwd),
+        options.cwd,
+        {
+          ...serverOptions,
+          onClientBuild(context) {
+            clientBuildReceived = true;
+            return publishBuild(session, { kind: "client", context });
+          },
+        },
+      );
+      // The isolated client can bind before the server watcher publishes the
+      // canonical HTML. Advertise readiness only after both outputs are usable.
+      if (!session.closing) await session.serverProject?.ready;
+    }
   } catch (error) {
     // serve() closes its own resources when initial publication rejects before
     // returning a handle. Propagate any independent startup or cleanup failure.
@@ -228,17 +239,13 @@ async function closeSession(sessionId: number): Promise<void> {
 
 function publishBuild(
   session: ActiveSession,
-  context?: UtoopackClientBuildContext,
+  publication: DevBuildPublication,
 ): Promise<void> {
   if (session.closing || activeSession !== session) return Promise.resolve();
   const buildId = ++session.nextBuildId;
   return new Promise<void>((resolve, reject) => {
     session.publications.set(buildId, { resolve, reject });
-    postMessage(
-      context
-        ? { type: "client-build", sessionId: session.id, buildId, context }
-        : { type: "server-build", sessionId: session.id, buildId },
-    );
+    postMessage({ type: "build", sessionId: session.id, buildId, publication });
   }).finally(() => {
     session.publications.delete(buildId);
   });

@@ -223,6 +223,8 @@ export interface BundlerDevContext<TBundlerCfg = unknown>
     ) => Promise<BundlerBuildFactsDisposition>;
     /** Notify the framework that this session's server bundle is ready. */
     onServerBundleReady: () => Promise<void>;
+    /** Report why an initial server bundle cannot yet serve requests. */
+    onServerBundleUnavailable?: (diagnostic: string) => void;
   };
 }
 
