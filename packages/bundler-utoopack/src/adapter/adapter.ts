@@ -486,6 +486,7 @@ class UtoopackDevController implements BundlerDevController {
       await this.publishBuildFacts(
         this.combineFacts(serverFacts),
         refreshServer,
+        true,
       );
     });
   }
@@ -546,10 +547,12 @@ class UtoopackDevController implements BundlerDevController {
   private async publishBuildFacts(
     facts: BundlerBuildFacts,
     notifyServerReady: boolean,
+    clientOutputLocked = false,
   ): Promise<BundlerBuildFactsDisposition> {
     if (this.closed) return "discarded";
     const disposition = await this.options.onBuildFacts(facts, {
       isRebuild: this.hasEmittedDevArtifacts,
+      ...(clientOutputLocked ? { clientOutputLocked: true } : {}),
     });
     if (disposition === "published") {
       this.hasEmittedDevArtifacts = true;
