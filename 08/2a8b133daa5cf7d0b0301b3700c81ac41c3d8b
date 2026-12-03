@@ -1,0 +1,27 @@
+packages/bundler-utoopack/tests/adapter.test.ts
+  s_b28cb6bbe1b3ac::t_0daa3d87a693d9 689
+packages/ev/src/_internal/build/dev/session.ts
+  s_b28cb6bbe1b3ac::t_0daa3d87a693d9 214,250-255,277,559,568
+packages/bundler-utoopack/src/adapter/adapter.ts
+  s_b28cb6bbe1b3ac::t_0daa3d87a693d9 581
+packages/ev/tests/commands-api-restart.test.ts
+  s_b28cb6bbe1b3ac::t_0daa3d87a693d9 216,230,234,242-243,264-267,276-278
+packages/ev/src/_internal/build/bundler/contracts.ts
+  s_b28cb6bbe1b3ac::t_0daa3d87a693d9 233-234
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "082a8b133daa5cf7d0b0301b3700c81ac41c3d8b",
+  "prompts": {},
+  "sessions": {
+    "s_b28cb6bbe1b3ac": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a37-0011-7703-b289-13a9c60cfa88",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}
