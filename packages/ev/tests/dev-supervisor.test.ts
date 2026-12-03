@@ -1208,9 +1208,10 @@ describe("immutable dev supervisor", { timeout: 15_000 }, () => {
       '"use server";\nexport async function action() {}\n',
     );
     const controlled = createControlledBundler();
-    const config = { routing: { mode: "spa" } } as Config<
-      Record<string, never>
-    >;
+    const config: Config<Record<string, never>> = {
+      routing: { mode: "spa" },
+      server: { dev: { port: await reserveClientDevMiddlewareUpstreamPort() } },
+    };
     const run = dev(config, { cwd, bundler: controlled.adapter });
     await vi.waitFor(() => expect(controlled.starts).toHaveLength(1));
 

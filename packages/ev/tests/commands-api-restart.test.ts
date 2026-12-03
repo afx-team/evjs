@@ -13,6 +13,7 @@ import type {
   BundlerDevController,
 } from "../src/_internal/build/bundler/contracts.js";
 import { dev } from "../src/_internal/build/commands.js";
+import { reserveClientDevMiddlewareUpstreamPort } from "../src/_internal/build/dev/client-middleware-server.js";
 
 const API_READY_MARKER = "__EVJS_API_READY__";
 const updateTimeoutMs = 10_000;
@@ -201,7 +202,12 @@ describe("immutable dev API process coverage", () => {
 
     await expect(
       dev(
-        { output: { client: "dist/client", server: "dist/server" } },
+        {
+          output: { client: "dist/client", server: "dist/server" },
+          server: {
+            dev: { port: await reserveClientDevMiddlewareUpstreamPort() },
+          },
+        },
         { cwd, bundler },
       ),
     ).rejects.toThrow("API server port is already in use");
@@ -297,7 +303,14 @@ ${revision ? "export default { fetch };" : "module.exports = { default: { fetch 
         path.join(cwd, "node_modules"),
         "dir",
       );
-      running = dev({}, { cwd, bundler });
+      running = dev(
+        {
+          server: {
+            dev: { port: await reserveClientDevMiddlewareUpstreamPort() },
+          },
+        },
+        { cwd, bundler },
+      );
       void running.catch(() => {});
       await waitForEvent(events, API_READY_MARKER);
       expect(events).toContain(`cwd:${launchCwd}`);

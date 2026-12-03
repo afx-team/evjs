@@ -957,6 +957,7 @@ describe("utoopackAdapter dev", () => {
   it("publishes completed server endpoint builds even when stats stay unchanged", async () => {
     const cwd = await makeProject();
     const config = await resolveProjectConfig(cwd, {
+      dev: { port: await reserveClientDevMiddlewareUpstreamPort() },
       output: { client: "dist/client", server: "dist/server" },
       routing: { mode: "spa" },
     });
