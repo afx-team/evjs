@@ -418,7 +418,8 @@ export interface PageRoutingConfig {
   /**
    * Split SPA page route modules into dynamic `import()` chunks loaded on demand.
    *
-   * Valid only with `mode: "spa"`. Default: `false`.
+   * Production builds of multi-page SPAs split larger pages by default.
+   * Set false for eager imports or true to split every eligible page.
    */
   lazyRoutes?: boolean;
 }
@@ -2001,7 +2002,9 @@ function resolvePageRoutingConfig(
     ...(options.basepath !== undefined
       ? { basepath: assertPageRoutingBasepath(options.basepath) }
       : {}),
-    ...(options.lazyRoutes === true ? { lazyRoutes: true } : {}),
+    ...(options.lazyRoutes !== undefined
+      ? { lazyRoutes: options.lazyRoutes }
+      : {}),
     html:
       options.html === undefined
         ? defaultHtml

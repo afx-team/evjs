@@ -50,6 +50,7 @@ export default defineConfig({
 | --- | --- | --- |
 | `mode` | `"spa" \| "mpa"` | Required navigation/document model |
 | `basepath` | `string` | Optional SPA-only browser route prefix |
+| `lazyRoutes` | `boolean` | SPA only. Production builds of multi-page SPAs load larger Pages on demand. Set `false` for eager loading or `true` to split every eligible Page, including during development. |
 | `html` | `string` | Shared HTML template; defaults to `./index.html` |
 | `mount` | `string` | React mount selector; defaults to `#app` |
 
@@ -59,6 +60,19 @@ See [Pages and Routing](./client-routes) for their capability differences.
 navigation targets remain application-relative, while browser, development,
 SSR, and deployment paths receive the prefix. Omit it for a root-mounted SPA.
 The value must be an absolute, non-root static pathname such as `/next`.
+
+The default estimates each client-rendered Page from its source and directly imported runtime
+modules that the build can resolve. Small Pages stay in the main entry to
+avoid extra requests. Tree shaking, shared modules, and nested dependencies
+can change actual download sizes. Pages with side-effect-only imports such as
+`import "./setup"` stay eager by default. Put startup initialization in a
+shared layout when it must run before the first navigation.
+
+Route matching, layouts, and adjacent error and not-found boundaries are
+available at startup. Pages exporting `validateSearch` or `pendingComponent`
+load eagerly so they can participate in the first match. Pages with unresolved
+exports, such as `export *`, also load eagerly. For split Pages, navigation
+loads the module before calling its `beforeLoad` and `loader`.
 
 ## Page configuration
 

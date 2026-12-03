@@ -1,5 +1,6 @@
 import { collectModuleExportNames } from "./module-exports.js";
 import { parseRouteModuleWithError } from "./route-module.js";
+import { collectStaticRuntimeImports } from "./static-imports.js";
 
 const PAGE_RENDERING_CONFIG_EXPORTS = [
   "render",
@@ -31,7 +32,8 @@ export type PageRouteLifecycleExport =
 export interface PageModuleExportAnalysis {
   renderingConfig: PageRenderingConfigExport[];
   routeLifecycle: PageRouteLifecycleExport[];
-  hasExportAll?: true;
+  hasUnresolvedExports?: true;
+  staticImports?: string[];
 }
 
 /**
@@ -47,7 +49,7 @@ export interface PageModuleExportAnalysis {
 export function requiresEagerPageRouteModule(
   analysis: PageModuleExportAnalysis,
 ): boolean {
-  if (analysis.hasExportAll) {
+  if (analysis.hasUnresolvedExports) {
     return true;
   }
   return analysis.routeLifecycle.some((name) =>
@@ -58,17 +60,29 @@ export function requiresEagerPageRouteModule(
 /** Collect Page exports whose runtime meaning depends on the render contract. */
 export function analyzePageModuleExports(
   source: string,
+  includeImports = false,
 ): PageModuleExportAnalysis {
   const { ast } = parseRouteModuleWithError(source);
   if (!ast) {
-    return { renderingConfig: [], routeLifecycle: [] };
+    return {
+      renderingConfig: [],
+      routeLifecycle: [],
+      hasUnresolvedExports: true,
+    };
   }
 
   const exportedNames = new Set(collectModuleExportNames(ast.body));
-  const hasExportAll = ast.body.some(
+  // The name collector handles explicit bindings. A wildcard or a destructured
+  // declaration can expose a synchronous route option without naming it here.
+  const hasUnresolvedExports = ast.body.some(
     (item) =>
-      item.type === "ExportAllDeclaration" &&
-      (item as { typeOnly?: boolean }).typeOnly !== true,
+      (item.type === "ExportAllDeclaration" &&
+        (item as { typeOnly?: boolean }).typeOnly !== true) ||
+      (item.type === "ExportDeclaration" &&
+        item.declaration.type === "VariableDeclaration" &&
+        item.declaration.declarations.some(
+          ({ id }) => id.type !== "Identifier",
+        )),
   );
   return {
     renderingConfig: PAGE_RENDERING_CONFIG_EXPORTS.filter((name) =>
@@ -77,6 +91,16 @@ export function analyzePageModuleExports(
     routeLifecycle: PAGE_ROUTE_LIFECYCLE_EXPORTS.filter((name) =>
       exportedNames.has(name),
     ),
-    ...(hasExportAll ? { hasExportAll: true as const } : {}),
+    ...(hasUnresolvedExports ? { hasUnresolvedExports: true as const } : {}),
+    // Keep explicit startup imports (including global styles) eager by default.
+    ...(includeImports &&
+    !ast.body.some(
+      (item) =>
+        item.type === "ImportDeclaration" &&
+        !item.typeOnly &&
+        item.specifiers.length === 0,
+    )
+      ? { staticImports: collectStaticRuntimeImports(ast.body) }
+      : {}),
   };
 }

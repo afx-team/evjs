@@ -104,6 +104,17 @@ function getStaticModuleReference(
   return [];
 }
 
+/** Static imports and re-exports that contribute to the initial module graph. */
+export function collectStaticRuntimeImports(body: ModuleItem[]): string[] {
+  return [
+    ...new Set(
+      body
+        .flatMap((item) => getStaticModuleReference(item, {}))
+        .map((ref) => ref.specifier),
+    ),
+  ];
+}
+
 function extractParsedRuntimeCallReferences(
   ast: unknown,
   options: { includeRequire?: boolean },
