@@ -102,6 +102,9 @@ function requireUtoopack(): UtoopackRuntime {
 
 export const utoopackAdapter: BundlerAdapter<ConfigComplete> = {
   name: "utoopack",
+  devClientListener: {
+    createSelfSignedCertificate: createUtoopackSelfSignedCertificate,
+  },
   capabilities: {
     build: {
       server: true,
@@ -187,8 +190,9 @@ async function startUtoopackDev(
   const clientMiddlewares = devPageRenderMiddleware
     ? [devPageRenderMiddleware, ...userClientMiddlewares]
     : userClientMiddlewares;
-  const middlewareEnabled = clientMiddlewares.length > 0;
-  const internalPort = middlewareEnabled
+  const usePublicListener =
+    Boolean(ctx.clientListener) || clientMiddlewares.length > 0;
+  const internalPort = usePublicListener
     ? await reserveClientDevMiddlewareUpstreamPort()
     : config.dev.port;
 
@@ -212,8 +216,8 @@ async function startUtoopackDev(
     spaHistoryFallbackRuleIndex: getSpaHistoryFallbackRuleIndex(utoopackConfig),
     server: {
       port: internalPort,
-      https: middlewareEnabled ? false : config.dev.https !== false,
-      hostname: "0.0.0.0",
+      https: usePublicListener ? false : config.dev.https !== false,
+      hostname: usePublicListener ? "127.0.0.1" : "0.0.0.0",
       logServerInfo: false,
     },
   });
@@ -252,7 +256,21 @@ async function startUtoopackDev(
       worker.failure,
       waitForAbort(signal),
     ]);
-    if (middlewareEnabled) {
+    const target = {
+      signal,
+      middlewares: clientMiddlewares,
+      upstream: {
+        hostname: ready.hostname === "0.0.0.0" ? "127.0.0.1" : ready.hostname,
+        port: ready.port,
+      },
+    };
+    if (ctx.clientListener) {
+      const detach = ctx.clientListener.attach(target);
+      await controller.attachClientMiddlewareServer({
+        close: async () => detach(),
+      });
+      controller.setOrigin(ctx.clientListener.origin);
+    } else if (usePublicListener) {
       const tls = await resolveClientDevMiddlewareTlsCredentials(
         cwd,
         config.dev.https,
@@ -261,12 +279,7 @@ async function startUtoopackDev(
       const middlewareServer = await startClientDevMiddlewareServer({
         tls,
         port: config.dev.port,
-        signal,
-        middlewares: clientMiddlewares,
-        upstream: {
-          hostname: ready.hostname === "0.0.0.0" ? "127.0.0.1" : ready.hostname,
-          port: ready.port,
-        },
+        ...target,
       });
       await controller.attachClientMiddlewareServer(middlewareServer);
       controller.setOrigin(middlewareServer.origin);
@@ -369,7 +382,10 @@ function formatDevServerOrigin(
 class UtoopackDevController implements BundlerDevController {
   origin = "";
   readonly done: Promise<void>;
-  private clientMiddlewareServer: ClientDevMiddlewareServerHandle | undefined;
+  private clientMiddlewareServer?: Pick<
+    ClientDevMiddlewareServerHandle,
+    "close"
+  >;
   private devWorkQueue: Promise<void> = Promise.resolve();
   private hasEmittedDevArtifacts = false;
   private acceptedFacts: BundlerBuildFacts | undefined;
@@ -414,7 +430,8 @@ class UtoopackDevController implements BundlerDevController {
   }
 
   async attachClientMiddlewareServer(
-    server: ClientDevMiddlewareServerHandle,
+    server: Pick<ClientDevMiddlewareServerHandle, "close"> &
+      Partial<Pick<ClientDevMiddlewareServerHandle, "failure">>,
   ): Promise<void> {
     if (this.clientMiddlewareServer) {
       await server.close();
@@ -429,7 +446,7 @@ class UtoopackDevController implements BundlerDevController {
       );
     }
     this.clientMiddlewareServer = server;
-    void server.failure.catch(this.rejectClientMiddlewareFailure);
+    void server.failure?.catch(this.rejectClientMiddlewareFailure);
   }
 
   async close(): Promise<void> {

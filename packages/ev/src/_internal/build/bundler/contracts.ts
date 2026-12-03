@@ -8,6 +8,10 @@ import type {
   ClientDevMiddleware,
   PluginHooks,
 } from "../../../plugin/index.js";
+import type {
+  ClientDevMiddlewareCertificateFactory,
+  DevClientListener,
+} from "../dev/client-middleware-server.js";
 
 export interface BundlerEmittedFiles {
   client?: readonly string[];
@@ -208,6 +212,8 @@ export interface BundlerDevContext<TBundlerCfg = unknown>
   signal: AbortSignal;
   /** Plugin middleware, already flattened in stable plugin order. */
   clientMiddlewares?: readonly ClientDevMiddleware[];
+  /** Attach the ready private HTTP upstream to the Supervisor's public listener. */
+  clientListener?: Pick<DevClientListener, "origin" | "attach">;
   callbacks: {
     /**
      * Called by the bundler adapter after a dev compile has fresh build facts,
@@ -268,6 +274,10 @@ export interface BundlerAdapter<TBundlerCfg = unknown> {
   readonly name: string;
   /** Stable framework capabilities used for plan preflight. */
   readonly capabilities: BundlerCapabilities;
+  /** Opt into a Supervisor-owned listener that survives semantic Session replacement. */
+  readonly devClientListener?: {
+    createSelfSignedCertificate?: ClientDevMiddlewareCertificateFactory;
+  };
 
   /**
    * Run a production build.

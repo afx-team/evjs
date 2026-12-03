@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { getLogger } from "@logtape/logtape";
 import type { Config, ResolvedConfig } from "../../../config/index.js";
 import type {
@@ -17,6 +18,12 @@ import {
 import { collectPluginCliShortcuts } from "../plugins/lifecycle.js";
 import { getPageRouteTypesPath } from "../typegen/page-route-types.js";
 import { getPluginTypesPath } from "../typegen/plugin-types.js";
+import {
+  type ClientDevMiddlewareTlsCredentials,
+  type DevClientListener,
+  resolveClientDevMiddlewareTlsCredentials,
+  startDevClientListener,
+} from "./client-middleware-server.js";
 import type {
   DevDependencyCollector,
   DevDependencyKind,
@@ -96,6 +103,8 @@ export async function runDevSupervisor<TBundlerCfg>(
   const retainedFailedDependencies = new Set<string>();
   let active: ActiveDevState<TBundlerCfg> | undefined;
   let ports: DevPortReservation | undefined;
+  let clientListener: DevClientListener | undefined;
+  let listenerTls: ClientDevMiddlewareTlsCredentials | undefined;
   let unregisterPortsExitCleanup = () => {};
   let watcher: { key: string; stop(): void } | undefined;
   let watchMode = resolveInitialDevWatchMode();
@@ -384,7 +393,7 @@ export async function runDevSupervisor<TBundlerCfg>(
     // never classified as an unexpected active-session failure.
     active = undefined;
     if (previous) {
-      options.setLocalOrigin(undefined);
+      if (!clientListener) options.setLocalOrigin(undefined);
       await previous.session.close();
     }
     if (stopping) return;
@@ -398,8 +407,38 @@ export async function runDevSupervisor<TBundlerCfg>(
     await assertNoActiveDevDistLock(options.cwd, prepared.plan.distDir);
     if (stopping) return;
 
+    const listenerConfig = prepared.bundler.devClientListener;
+    const tls =
+      listenerConfig &&
+      (await resolveClientDevMiddlewareTlsCredentials(
+        options.cwd,
+        prepared.config.dev.https,
+        listenerConfig.createSelfSignedCertificate,
+      ));
+    if (
+      clientListener &&
+      (!listenerConfig || !isDeepStrictEqual(listenerTls, tls))
+    ) {
+      options.setLocalOrigin(undefined);
+      await clientListener.close();
+      clientListener = undefined;
+    }
+    if (listenerConfig && !clientListener) {
+      const listener = await startDevClientListener({
+        port: prepared.config.dev.port,
+        tls,
+      });
+      clientListener = listener;
+      listenerTls = tls;
+      void listener.failure.catch((error) => {
+        if (clientListener === listener) fail(error);
+      });
+    }
+    if (stopping) return;
+
     const sessionWatchFiles = new Set<string>();
     const session = await startDevSession({
+      clientListener,
       bundler: prepared.bundler,
       config: prepared.config,
       cwd: options.cwd,
@@ -592,6 +631,11 @@ export async function runDevSupervisor<TBundlerCfg>(
         active = undefined;
         try {
           await current?.session.close();
+        } catch (error) {
+          errors.push(error);
+        }
+        try {
+          await clientListener?.close();
         } catch (error) {
           errors.push(error);
         }

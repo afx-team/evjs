@@ -148,6 +148,11 @@ certificate's subject alternative names.
 - Generated `.ev`, `dist`, and type-declaration output is ignored as a source
   of changes.
 
+With Utoopack, adding a route or changing page configuration keeps the browser
+address while the development session restarts. Requests during the switch
+can briefly return 503. When the terminal reports the app is listening again,
+refresh an open tab to load the new route tree and reconnect HMR.
+
 When an ordinary source edit restarts the server process, its public address
 stays available. Requests already being served have up to 10 seconds to finish;
 remaining requests and streams are disconnected so long-lived connections do

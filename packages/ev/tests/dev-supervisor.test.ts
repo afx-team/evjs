@@ -164,6 +164,62 @@ afterEach(async () => {
 });
 
 describe("immutable dev supervisor", { timeout: 15_000 }, () => {
+  it("keeps the browser listener bound while replacing its client Session", async () => {
+    const cwd = await createProject();
+    const configFile = path.join(cwd, "dev-config.json");
+    await fs.writeFile(configFile, JSON.stringify({ dev: { https: false } }));
+    const replacementStart = Promise.withResolvers<void>();
+    const controlled = createControlledBundler({
+      async beforeStart(context, index) {
+        if (index === 2) await replacementStart.promise;
+        if (!context.clientListener) throw new Error("Missing public listener");
+        context.clientListener.attach({
+          signal: context.signal,
+          middlewares: [
+            (_request, response) => {
+              response.end(`session ${index}`);
+            },
+          ],
+          upstream: { hostname: "127.0.0.1", port: 1 },
+        });
+      },
+    });
+    const run = dev(undefined, {
+      cwd,
+      bundler: { ...controlled.adapter, devClientListener: {} },
+      loadConfig: createJsonConfigLoader(configFile),
+      reloadInitialConfig: true,
+    });
+    try {
+      await vi.waitFor(() => expect(controlled.active).toBe(1));
+      const origin = controlled.starts[0].clientListener?.origin;
+      if (!origin) throw new Error("Missing public origin");
+      await expect(
+        fetch(origin).then((response) => response.text()),
+      ).resolves.toBe("session 1");
+      await fs.writeFile(
+        configFile,
+        JSON.stringify({
+          dev: {
+            https: false,
+            proxy: [{ context: ["/api"], target: "http://localhost" }],
+          },
+        }),
+      );
+      await vi.waitFor(() => expect(controlled.starts).toHaveLength(2));
+      expect((await fetch(origin)).status).toBe(503);
+      replacementStart.resolve();
+      await vi.waitFor(() => expect(controlled.active).toBe(1));
+      expect(controlled.starts[1].clientListener?.origin).toBe(origin);
+      await expect(
+        fetch(origin).then((response) => response.text()),
+      ).resolves.toBe("session 2");
+    } finally {
+      replacementStart.resolve();
+      await stopDev(run);
+    }
+  });
+
   it("reports the active local dev URL and omits it during startup and replacement", async () => {
     const cwd = await createProject();
     const configFile = path.join(cwd, "dev-config.json");

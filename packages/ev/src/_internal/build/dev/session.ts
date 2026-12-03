@@ -32,6 +32,7 @@ import {
   runDisposeHooks,
 } from "../plugins/lifecycle.js";
 import { DevApiProcessController } from "./api-process.js";
+import type { DevClientListener } from "./client-middleware-server.js";
 import {
   API_READY_MARKER,
   type ApiProcess,
@@ -61,6 +62,7 @@ export interface StartDevSessionOptions<TBundlerCfg> {
   readonly bundler: BundlerAdapter<TBundlerCfg>;
   readonly config: ResolvedFrameworkConfig<TBundlerCfg>;
   readonly cwd: string;
+  readonly clientListener?: Pick<DevClientListener, "origin" | "attach">;
   readonly flags?: PluginSetupContext<TBundlerCfg>["flags"];
   readonly graph: CoreGraph;
   readonly plan: BuildPlan;
@@ -326,6 +328,7 @@ export async function startDevSession<TBundlerCfg>(
       plan: options.plan,
       signal: abortController.signal,
       clientMiddlewares,
+      clientListener: options.clientListener,
       addWatchFile(file) {
         if (closing) return;
         options.registerWatchFile(path.resolve(options.cwd, file));

@@ -137,7 +137,10 @@ describe("client development middleware server", () => {
     expect(middleware).not.toHaveBeenCalled();
   });
 
-  it("closes live WebSocket proxy connections during shutdown", async () => {
+  it.each([
+    "replace",
+    "stop",
+  ])("closes live WebSocket proxy connections on %s", async (action) => {
     let upstreamSocket: Duplex | undefined;
     const upstreamConnected = createDeferred<void>();
     const upstream = http.createServer();
@@ -154,9 +157,10 @@ describe("client development middleware server", () => {
       await close(upstream);
     });
     const upstreamAddress = upstream.address() as AddressInfo;
+    const session = new AbortController();
     const middlewareServer = await startClientDevMiddlewareServer({
       port: await reserveClientDevMiddlewareUpstreamPort(),
-      signal: new AbortController().signal,
+      signal: session.signal,
       upstream: { hostname: "127.0.0.1", port: upstreamAddress.port },
       middlewares: [],
     });
@@ -181,7 +185,8 @@ describe("client development middleware server", () => {
     await Promise.all([upstreamConnected.promise, responseReceived.promise]);
     const clientClosed = waitForClose(clientSocket);
 
-    await expect(middlewareServer.close()).resolves.toBeUndefined();
+    if (action === "replace") session.abort();
+    else await middlewareServer.close();
     await clientClosed;
     expect(clientSocket.destroyed).toBe(true);
   });
