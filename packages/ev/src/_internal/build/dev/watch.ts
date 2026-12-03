@@ -138,6 +138,8 @@ export function createWatchFilesPlan(
   const logicalTargets: string[] = [];
   const signatures: string[] = [];
   const watchTargetIdentities = new Map<string, string>();
+  // Shared directory prefixes need only one physical probe within this plan.
+  const plainDirectories = new Set<string>();
   let fallbackError: Error | undefined;
 
   for (const file of logicalFiles) {
@@ -158,6 +160,7 @@ export function createWatchFilesPlan(
         file,
         targetKind,
         recoverMissingTarget,
+        plainDirectories,
       );
     } catch (error) {
       if (isWatchResourceError(error)) {
@@ -876,8 +879,12 @@ function resolvePhysicalWatchBindings(
   target: string,
   kind: ReturnType<typeof readWatchTargetKind>,
   recoverMissingTarget: boolean,
+  plainDirectories: Set<string>,
 ): ResolvedPhysicalWatchBindings {
-  const symlinkBoundaries = readSymlinkResolutionChain(target);
+  const symlinkBoundaries = readSymlinkResolutionChain(
+    target,
+    plainDirectories,
+  );
   const bindings: PhysicalWatchBinding[] = [];
   let targetSymlinkIdentity: string | undefined;
   if (kind === "file") {
@@ -943,7 +950,10 @@ function resolvePhysicalWatchBindings(
   };
 }
 
-function readSymlinkResolutionChain(target: string): SymlinkBoundary[] {
+function readSymlinkResolutionChain(
+  target: string,
+  plainDirectories: Set<string>,
+): SymlinkBoundary[] {
   // realpath only exposes the final destination. Resolve each link manually so
   // links introduced by another link target also get replacement watchers.
   const boundaries: SymlinkBoundary[] = [];
@@ -964,6 +974,10 @@ function readSymlinkResolutionChain(target: string): SymlinkBoundary[] {
       const segment = segments[index];
       if (segment === undefined) break;
       const candidate = path.join(resolvedPrefix, segment);
+      if (plainDirectories.has(candidate)) {
+        resolvedPrefix = candidate;
+        continue;
+      }
       let own: fs.BigIntStats;
       try {
         own = fs.lstatSync(candidate, { bigint: true });
@@ -972,6 +986,7 @@ function readSymlinkResolutionChain(target: string): SymlinkBoundary[] {
         throw error;
       }
       if (!own.isSymbolicLink()) {
+        if (own.isDirectory()) plainDirectories.add(candidate);
         resolvedPrefix = candidate;
         continue;
       }

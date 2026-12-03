@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { getLogger } from "@logtape/logtape";
 import type { Config, ResolvedConfig } from "../../../config/index.js";
 import type {
@@ -103,7 +104,8 @@ export async function runDevSupervisor<TBundlerCfg>(
   let attemptedRevision = 0;
   let reconcileRunning = false;
   let reconcileRequested = false;
-  let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+  let reconcileTick: NodeJS.Immediate | undefined;
+  let quietAt = 0;
   let stopping = false;
   let stopPromise: Promise<void> | undefined;
   let fatalError: unknown;
@@ -202,16 +204,13 @@ export async function runDevSupervisor<TBundlerCfg>(
     }
   };
 
+  const generatedRoot = path.resolve(options.cwd, GENERATED_IR_DIR);
+  const routeTypes = getPageRouteTypesPath(options.cwd).file;
+  const pluginTypes = getPluginTypesPath(options.cwd).file;
   const isIgnoredDependency = (file: string): boolean => {
     const absolute = path.resolve(file);
-    const generatedRoot = path.resolve(options.cwd, GENERATED_IR_DIR);
     if (isPathInside(generatedRoot, absolute)) return true;
-    if (
-      absolute === path.resolve(getPageRouteTypesPath(options.cwd).file) ||
-      absolute === path.resolve(getPluginTypesPath(options.cwd).file)
-    ) {
-      return true;
-    }
+    if (absolute === routeTypes || absolute === pluginTypes) return true;
     const relative = path.relative(options.cwd, absolute);
     return (
       relative === "dist" ||
@@ -295,11 +294,11 @@ export async function runDevSupervisor<TBundlerCfg>(
   function scheduleFileChange(file: string): void {
     if (stopping || isIgnoredDependency(file)) return;
     desiredRevision += 1;
-    if (debounceTimer) clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => {
-      debounceTimer = undefined;
+    quietAt = performance.now() + DEV_RECONCILE_DEBOUNCE_MS;
+    reconcileTick ??= setImmediate(() => {
+      reconcileTick = undefined;
       requestReconcile();
-    }, DEV_RECONCILE_DEBOUNCE_MS);
+    });
   }
 
   const requestReconcile = () => {
@@ -508,6 +507,15 @@ export async function runDevSupervisor<TBundlerCfg>(
           continue;
         }
 
+        // Analyze while a burst of saves settles. Only a current, stable
+        // candidate can publish files or retire the active Session.
+        const remaining = quietAt - performance.now();
+        if (remaining > 0) await delay(Math.ceil(remaining));
+        if (stopping) return;
+        if (targetRevision !== desiredRevision) {
+          reconcileRequested = true;
+          continue;
+        }
         const nextWatchPlan = createPreparedWatchPlan(
           preparedDependencySet(prepared.dependencies),
         );
@@ -570,8 +578,8 @@ export async function runDevSupervisor<TBundlerCfg>(
       // unref'ed resource. Keep Node alive until disposal settles.
       const keepAlive = setInterval(() => {}, 60_000);
       try {
-        if (debounceTimer) clearTimeout(debounceTimer);
-        debounceTimer = undefined;
+        if (reconcileTick) clearImmediate(reconcileTick);
+        reconcileTick = undefined;
         const errors: unknown[] = [];
         const currentWatcher = watcher;
         watcher = undefined;
