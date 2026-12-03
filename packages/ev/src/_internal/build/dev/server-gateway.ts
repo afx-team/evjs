@@ -513,7 +513,7 @@ export async function startDevServerGateway(
         return drain.promise;
       },
       resume() {
-        if (state === "closed") return;
+        if (state === "closed" || state === "holding") return;
         state = "ready";
         unavailableReason = undefined;
         for (const exchange of pending) exchange.forward();

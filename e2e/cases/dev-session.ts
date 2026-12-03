@@ -61,6 +61,9 @@ test("SPA page changes update the open tab and API runtime while HMR stays activ
       .toBeTruthy();
     await page.goto(String(origin()));
     await expect(page.getByRole("heading", { name: "first" })).toBeVisible();
+    const sessionScript = page.locator("script[data-session]");
+    const initialSession = await sessionScript.getAttribute("data-session");
+    expect(initialSession).toBeTruthy();
     const probe = async () => {
       const response = await page.request.get(`${origin()}/probe`);
       return response.ok() ? response.json() : {};
@@ -78,6 +81,14 @@ test("SPA page changes update the open tab and API runtime while HMR stays activ
       "export default function Added(){return <p>added</p>}",
     );
     await reload;
+    // Native HMR can reload the old document before the framework publishes
+    // the new route. Wait for the committed HTML before testing a separate edit.
+    await expect
+      .poll(async () => {
+        const session = await sessionScript.getAttribute("data-session");
+        return Boolean(session && session !== initialSession);
+      })
+      .toBe(true);
     await expect(page.getByRole("heading", { name: "first" })).toBeVisible();
     expect(await probe()).toEqual({ pid, routes: ["/", "/added"] });
     expect(new URL(page.url()).origin).toBe(origin());

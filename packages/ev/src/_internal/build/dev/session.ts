@@ -126,8 +126,11 @@ export async function startDevSession<TBundlerCfg>(
   let serverEntry: string | undefined;
   let selfContainedApiEntry = false;
   let activeApiDigest: string | undefined;
-  let acceptedPageRuntime:
-    | ReturnType<typeof createFrameworkRuntime>
+  let acceptedApiPage:
+    | {
+        process: ApiProcess;
+        runtime: ReturnType<typeof createFrameworkRuntime>;
+      }
     | undefined;
   let controller: BundlerDevController | undefined;
   let apiGateway: DevServerGateway | undefined;
@@ -224,17 +227,17 @@ export async function startDevSession<TBundlerCfg>(
     // Native can report both targets after recovering from a temporarily
     // missing browser import. A verified one-file API already has this runtime.
     if (
-      apiProcessController.process &&
+      acceptedApiPage &&
+      apiProcessController.process === acceptedApiPage.process &&
       digest &&
       digest === activeApiDigest &&
-      acceptedPageRuntime &&
-      isDeepStrictEqual(acceptedPageRuntime, state.frameworkRuntime)
+      isDeepStrictEqual(acceptedApiPage.runtime, state.frameworkRuntime)
     ) {
-      acceptedPageRuntime = undefined;
+      acceptedApiPage = undefined;
       apiGateway?.resume();
       return true;
     }
-    acceptedPageRuntime = undefined;
+    acceptedApiPage = undefined;
 
     if (!apiGateway) {
       throw new Error("[evjs] The API development gateway is not running.");
@@ -474,9 +477,17 @@ export async function startDevSession<TBundlerCfg>(
                     linkedOutput.frameworkRuntime,
                     abortController.signal,
                   );
+                  if (child !== apiProcessController.process) {
+                    throw new Error(
+                      "The API process changed during the SPA page update.",
+                    );
+                  }
+                  acceptedApiPage = {
+                    process: child,
+                    runtime: linkedOutput.frameworkRuntime,
+                  };
                 }
                 snapshot = next;
-                acceptedPageRuntime = linkedOutput.frameworkRuntime;
               }
             } catch (error) {
               sessionId = previousId;
