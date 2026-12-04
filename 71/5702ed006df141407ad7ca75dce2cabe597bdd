@@ -1,0 +1,30 @@
+packages/ev/src/_internal/build/dev/revision.ts
+  s_0425f6cfbb996a::t_e5e5dbd11e8ad8 15-18,230,245-249
+packages/ev/tests/dev-supervisor.test.ts
+  s_0425f6cfbb996a::t_d60ee71e974ca1 1359-1361,1398,1406-1409
+  s_0425f6cfbb996a::t_bfc4ec01a40bef 1349-1358,1362-1397,1399-1405,1410-1425
+packages/ev/src/plugin/contracts.ts
+  s_0425f6cfbb996a::t_e5e5dbd11e8ad8 598-599
+docs/docs/plugin-hooks.md
+  s_0425f6cfbb996a::t_bfc4ec01a40bef 98
+  s_0425f6cfbb996a::t_0001ca65bad8e5 92-97
+docs/i18n/zh-Hans/docusaurus-plugin-content-docs/current/plugin-hooks.md
+  s_0425f6cfbb996a::t_0001ca65bad8e5 81
+  s_0425f6cfbb996a::t_bfc4ec01a40bef 82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "715702ed006df141407ad7ca75dce2cabe597bdd",
+  "prompts": {},
+  "sessions": {
+    "s_0425f6cfbb996a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23f61-3b70-7cb2-a9fe-d2cd56ab3c5e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}
