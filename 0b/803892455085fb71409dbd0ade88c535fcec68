@@ -1,0 +1,21 @@
+packages/bundler-utoopack/package.json
+  s_eba253bff652a7::t_77156d318e173e 43
+package-lock.json
+  s_eba253bff652a7::t_846ed233c75f3b 9164-9166,9180-9182,9196-9198,9212-9214,9228-9230,9244-9246,9260-9262,9285-9287,24883,24906-24908,24916,24931-24937
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0b803892455085fb71409dbd0ade88c535fcec68",
+  "prompts": {},
+  "sessions": {
+    "s_eba253bff652a7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2403f-73a5-7300-82d9-90cb44e6c383",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}
