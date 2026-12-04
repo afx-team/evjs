@@ -1,0 +1,23 @@
+packages/ev/tests/commands-api-restart.test.ts
+  s_b28cb6bbe1b3ac::t_3962f167101b6a 141,154,156,359,361
+  s_b28cb6bbe1b3ac::t_7665eca51cb277 126-129
+  s_b28cb6bbe1b3ac::t_89365cfbb29797 237-241,277,288,291,293,326,360
+packages/ev/src/_internal/build/dev/session.ts
+  s_b28cb6bbe1b3ac::t_a30587308a37e4 257
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ee4ea73ee4f208b92a2c587fc63d14267fc8423a",
+  "prompts": {},
+  "sessions": {
+    "s_b28cb6bbe1b3ac": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a37-0011-7703-b289-13a9c60cfa88",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}
