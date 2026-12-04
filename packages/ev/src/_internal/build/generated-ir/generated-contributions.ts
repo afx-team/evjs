@@ -45,6 +45,7 @@ import type {
   HtmlDocument,
   HtmlDocumentInfo,
   Plugin,
+  PluginEmitIRContext,
   PluginSetupContext,
 } from "../../../plugin/index.js";
 import {
@@ -173,6 +174,10 @@ type TargetedSlotPlanItem =
   | PageWrapperSlotPlanItem
   | HtmlTagSlotPlanItem;
 
+export type PluginIRPreparationContext<TBundlerCfg> =
+  PluginSetupContext<TBundlerCfg> &
+    Pick<PluginEmitIRContext<TBundlerCfg>, "addSemanticWatchFile">;
+
 export interface PrepareFrameworkIROptions<TBundlerCfg> {
   cwd: string;
   mode: "development" | "production";
@@ -180,7 +185,7 @@ export interface PrepareFrameworkIROptions<TBundlerCfg> {
   graph: CoreGraph;
   plan: BuildPlan;
   plugins: Plugin<TBundlerCfg>[];
-  pluginContext: PluginSetupContext<TBundlerCfg>;
+  pluginContext: PluginIRPreparationContext<TBundlerCfg>;
 }
 
 interface MaterializeFrameworkIROptions<TBundlerCfg>
@@ -337,6 +342,7 @@ class ContributionCollector<TBundlerCfg> {
   private readonly pluginStates = new Map<string, unknown>();
   private readonly completedPluginIds = new Set<string>();
   private readonly installedPluginIds: ReadonlySet<string>;
+  private readonly addSemanticWatchFile: (file: string) => void;
 
   constructor(
     private readonly options: {
@@ -346,9 +352,13 @@ class ContributionCollector<TBundlerCfg> {
       graph: CoreGraph;
       plan: BuildPlan;
       plugins: readonly Plugin<TBundlerCfg>[];
-      pluginContext: PluginSetupContext<TBundlerCfg>;
+      pluginContext: PluginIRPreparationContext<TBundlerCfg>;
     },
   ) {
+    const { pluginContext } = options;
+    const watchFile =
+      pluginContext.addSemanticWatchFile ?? pluginContext.addWatchFile;
+    this.addSemanticWatchFile = (file) => watchFile.call(pluginContext, file);
     const installed = new Set<string>();
     for (const plugin of options.plugins) installed.add(plugin.id);
     for (const plugin of options.config?.plugins ?? [])
@@ -368,8 +378,9 @@ class ContributionCollector<TBundlerCfg> {
     const emit = this.createEmitApi(pluginId, undefined, isActive);
     const { irState: _ignoredIRState, ...baseContext } =
       this.options.pluginContext;
-    const context = Object.freeze({
+    const context: InternalPluginEmitIRContext<TBundlerCfg> = Object.freeze({
       ...baseContext,
+      addSemanticWatchFile: this.addSemanticWatchFile,
       mode: this.options.mode,
       cwd: this.options.cwd,
       config: createPluginConfigView(this.options.config),
@@ -382,7 +393,7 @@ class ContributionCollector<TBundlerCfg> {
         this.createSlot(pluginId, name),
       [pluginEmitIRScopeFactory]: (namespace: string) =>
         this.createScopedEmitContext(pluginId, namespace, isActive),
-    }) as InternalPluginEmitIRContext<TBundlerCfg>;
+    });
     try {
       await plugin.emitIR(context);
     } catch (error) {
@@ -642,7 +653,7 @@ class ContributionCollector<TBundlerCfg> {
           );
         }
         references.push(reference);
-        this.options.pluginContext.addWatchFile(reference.resource);
+        this.addSemanticWatchFile(reference.resource);
       },
       module: (input) => {
         const id = validateContributionId(input.id, pluginId);

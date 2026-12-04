@@ -511,10 +511,12 @@ describe("prepareFrameworkBuild", () => {
       },
       emitIR(ctx) {
         expect(ctx.config.bundler).toBeUndefined();
+        ctx.addSemanticWatchFile?.("./framework-ir.json");
         events.push(`emitIR:${ctx.mode}`);
       },
       setup(ctx) {
         expect(ctx.config.bundler).toBeUndefined();
+        expect(ctx).not.toHaveProperty("addSemanticWatchFile");
         ctx.addWatchFile("./framework-extra.json");
         events.push(`setup:${ctx.mode}`);
         return {
@@ -545,6 +547,7 @@ describe("prepareFrameworkBuild", () => {
     expect("pluginContext" in prepared).toBe(false);
     expect(prepared.pluginWatchFiles).toEqual([
       path.join(cwd, "framework-extra.json"),
+      path.join(cwd, "framework-ir.json"),
     ]);
     expect(events).toEqual([
       "config:production",

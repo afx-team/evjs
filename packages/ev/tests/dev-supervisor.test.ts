@@ -1415,10 +1415,11 @@ describe("immutable dev supervisor", { timeout: 15_000 }, () => {
   });
 
   it("replans plugin discovery inputs and replaces only when IR or an opaque input changes", async () => {
-    const cwd = await createProject({ page: true });
+    const cwd = await fs.realpath(await createProject({ page: true }));
     const sourceDir = path.join(cwd, "src/discovery");
     const controllerFile = path.join(sourceDir, "controller.ts");
-    const metadataFile = path.join(sourceDir, "metadata.txt");
+    const opaqueFirstFile = path.join(sourceDir, "opaque-first.txt");
+    const semanticFirstFile = path.join(sourceDir, "semantic-first.txt");
     const controllerSource = (name: string, label: string) =>
       `export const controller = "${name}";\n// ${label}\n`;
     await fs.mkdir(sourceDir, { recursive: true });
@@ -1434,26 +1435,55 @@ describe("immutable dev supervisor", { timeout: 15_000 }, () => {
     );
     const initial = controllerSource("first", "initial");
     await fs.writeFile(controllerFile, initial);
-    await fs.writeFile(metadataFile, "before");
+    await fs.writeFile(opaqueFirstFile, "before");
+    await fs.writeFile(semanticFirstFile, "before");
+    await fs.writeFile(
+      path.join(sourceDir, "runtime.ts"),
+      "export function createReference(data: unknown) { return data; }\n",
+    );
     const readSources: string[] = [];
     const plugin: Plugin = {
       id: "discovery-inputs",
       async emitIR(ctx) {
         ctx.addSemanticWatchFile?.(controllerFile);
-        ctx.addWatchFile(metadataFile);
-        ctx.addSemanticWatchFile?.(metadataFile);
+        ctx.addWatchFile(opaqueFirstFile);
+        ctx.addSemanticWatchFile?.(semanticFirstFile);
         const source = await fs.readFile(controllerFile, "utf-8");
         readSources.push(source);
+        const declaration = source.split("\n", 1)[0];
+        ctx.emit.moduleReference({
+          id: "controller-reference",
+          resource: controllerFile,
+          references: [
+            {
+              id: "controller",
+              factory: {
+                module: "./src/discovery/runtime.ts",
+                export: "createReference",
+              },
+              data: { declaration },
+            },
+          ],
+          exports: [{ name: "controller", reference: "controller" }],
+        });
         ctx.emit.module({
           id: "controller",
           scope: { kind: "application" },
-          source: source.split("\n", 1)[0],
+          source: declaration,
         });
+      },
+    };
+    const metadataPlugin: Plugin = {
+      id: "metadata-inputs",
+      dependencies: [plugin.id],
+      emitIR(ctx) {
+        ctx.addSemanticWatchFile?.(opaqueFirstFile);
+        ctx.addWatchFile(semanticFirstFile);
       },
     };
     const controlled = createControlledBundler();
     const run = dev(
-      { routing: { mode: "spa" }, plugins: [plugin] },
+      { routing: { mode: "spa" }, plugins: [plugin, metadataPlugin] },
       { cwd, bundler: controlled.adapter },
     );
     try {
@@ -1477,14 +1507,18 @@ describe("immutable dev supervisor", { timeout: 15_000 }, () => {
         ),
       ).toContain('"second"');
 
-      await fs.writeFile(metadataFile, "after");
+      await fs.writeFile(opaqueFirstFile, "after");
       await vi.waitFor(() => expect(controlled.events).toContain("start:3"));
+      await fs.writeFile(semanticFirstFile, "after");
+      await vi.waitFor(() => expect(controlled.events).toContain("start:4"));
       expect(controlled.events).toEqual([
         "start:1",
         "close:1",
         "start:2",
         "close:2",
         "start:3",
+        "close:3",
+        "start:4",
       ]);
     } finally {
       await stopDev(run);

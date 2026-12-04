@@ -457,6 +457,7 @@ describe("inspect", () => {
         };
       },
       emitIR(ctx) {
+        ctx.addSemanticWatchFile?.("./framework-ir.json");
         events.push("emitIR");
         const module = ctx.emit.module({
           id: "entry",
@@ -495,6 +496,9 @@ describe("inspect", () => {
         }),
       ]),
     );
+    expect(result.pluginWatchFiles).toEqual([
+      path.join(cwd, "framework-ir.json"),
+    ]);
     expect(events).toEqual(["emitIR", "setup", "dispose"]);
     await expectPathMissing(path.join(cwd, ".ev"));
   });

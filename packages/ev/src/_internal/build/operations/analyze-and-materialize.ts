@@ -5,11 +5,11 @@ import type {
   CoreGraph,
 } from "@evjs/shared/manifest";
 import type { ResolvedFrameworkConfig } from "../../../config/index.js";
-import type { PluginSetupContext } from "../../../plugin/index.js";
 import { resolvePageConfigModules } from "../config-loading/page-config-module.js";
 import { syncPageRouteTypesFromCoreGraph } from "../discovery/convention-config.js";
 import {
   type GeneratedIRImage,
+  type PluginIRPreparationContext,
   prepareFrameworkIR,
   publishFrameworkIR,
 } from "../generated-ir/generated-contributions.js";
@@ -30,7 +30,7 @@ export interface AnalyzeAndMaterializeOptions<TBundlerCfg> {
   cwd: string;
   mode: "development" | "production";
   config: ResolvedFrameworkConfig<TBundlerCfg>;
-  pluginContext: PluginSetupContext<TBundlerCfg>;
+  pluginContext: PluginIRPreparationContext<TBundlerCfg>;
   pluginSettings: PluginSettingsRegistry;
   applicationPluginSettings: CoreApplicationPluginSettings;
   plan?: CreateBuildPlanOptions;
