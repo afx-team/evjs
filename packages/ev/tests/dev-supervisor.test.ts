@@ -1414,6 +1414,117 @@ describe("immutable dev supervisor", { timeout: 15_000 }, () => {
     await stopDev(run);
   });
 
+  it("replans plugin discovery inputs and replaces only when IR or an opaque input changes", async () => {
+    const cwd = await fs.realpath(await createProject({ page: true }));
+    const sourceDir = path.join(cwd, "src/discovery");
+    const controllerFile = path.join(sourceDir, "controller.ts");
+    const opaqueFirstFile = path.join(sourceDir, "opaque-first.txt");
+    const semanticFirstFile = path.join(sourceDir, "semantic-first.txt");
+    const controllerSource = (name: string, label: string) =>
+      `export const controller = "${name}";\n// ${label}\n`;
+    await fs.mkdir(sourceDir, { recursive: true });
+    await fs.writeFile(
+      path.join(cwd, "tsconfig.json"),
+      JSON.stringify({
+        compilerOptions: { paths: { "@discovery/*": ["./src/discovery/*"] } },
+      }),
+    );
+    await fs.writeFile(
+      path.join(cwd, "src/pages/page.tsx"),
+      'export const load = () => import("@discovery/controller");\nexport default function Page() { return null; }\n',
+    );
+    const initial = controllerSource("first", "initial");
+    await fs.writeFile(controllerFile, initial);
+    await fs.writeFile(opaqueFirstFile, "before");
+    await fs.writeFile(semanticFirstFile, "before");
+    await fs.writeFile(
+      path.join(sourceDir, "runtime.ts"),
+      "export function createReference(data: unknown) { return data; }\n",
+    );
+    const readSources: string[] = [];
+    const plugin: Plugin = {
+      id: "discovery-inputs",
+      async emitIR(ctx) {
+        ctx.addSemanticWatchFile?.(controllerFile);
+        ctx.addWatchFile(opaqueFirstFile);
+        ctx.addSemanticWatchFile?.(semanticFirstFile);
+        const source = await fs.readFile(controllerFile, "utf-8");
+        readSources.push(source);
+        const declaration = source.split("\n", 1)[0];
+        ctx.emit.moduleReference({
+          id: "controller-reference",
+          resource: controllerFile,
+          references: [
+            {
+              id: "controller",
+              factory: {
+                module: "./src/discovery/runtime.ts",
+                export: "createReference",
+              },
+              data: { declaration },
+            },
+          ],
+          exports: [{ name: "controller", reference: "controller" }],
+        });
+        ctx.emit.module({
+          id: "controller",
+          scope: { kind: "application" },
+          source: declaration,
+        });
+      },
+    };
+    const metadataPlugin: Plugin = {
+      id: "metadata-inputs",
+      dependencies: [plugin.id],
+      emitIR(ctx) {
+        ctx.addSemanticWatchFile?.(opaqueFirstFile);
+        ctx.addWatchFile(semanticFirstFile);
+      },
+    };
+    const controlled = createControlledBundler();
+    const run = dev(
+      { routing: { mode: "spa" }, plugins: [plugin, metadataPlugin] },
+      { cwd, bundler: controlled.adapter },
+    );
+    try {
+      await vi.waitFor(() => expect(controlled.active).toBe(1));
+      expect(readSources).toContain(initial);
+
+      const cosmetic = controllerSource("first", "edited comment");
+      await fs.writeFile(controllerFile, cosmetic);
+      await vi.waitFor(() => expect(readSources).toContain(cosmetic));
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(controlled.events).toEqual(["start:1"]);
+
+      const changed = controllerSource("second", "edited comment");
+      await fs.writeFile(controllerFile, changed);
+      await vi.waitFor(() => expect(controlled.events).toContain("start:2"));
+      expect(readSources).toContain(changed);
+      expect(
+        await fs.readFile(
+          path.join(cwd, ".ev/plugins/discovery-inputs/controller.ts"),
+          "utf-8",
+        ),
+      ).toContain('"second"');
+
+      await fs.writeFile(opaqueFirstFile, "after");
+      await vi.waitFor(() => expect(controlled.events).toContain("start:3"));
+      await fs.writeFile(semanticFirstFile, "after");
+      await vi.waitFor(() => expect(controlled.events).toContain("start:4"));
+      expect(controlled.events).toEqual([
+        "start:1",
+        "close:1",
+        "start:2",
+        "close:2",
+        "start:3",
+        "close:3",
+        "start:4",
+      ]);
+    } finally {
+      await stopDev(run);
+    }
+  });
+
   it("fail-stops when the active bundler controller exits unexpectedly", async () => {
     const cwd = await createProject();
     const controlled = createControlledBundler();

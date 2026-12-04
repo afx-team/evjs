@@ -22,7 +22,10 @@ import {
   withServerConventionDefaults,
   withServerRouteDiscovery,
 } from "../discovery/convention-config.js";
-import type { GeneratedIRImage } from "../generated-ir/generated-contributions.js";
+import type {
+  GeneratedIRImage,
+  PluginIRPreparationContext,
+} from "../generated-ir/generated-contributions.js";
 import {
   collectProjectSourceResolutionWatchDirectories,
   type SourceDependencyReporter,
@@ -224,7 +227,7 @@ export async function prepareDevRevision<TBundlerCfg>(
   }
 
   const installedPluginIds = new Set(config.plugins.map((plugin) => plugin.id));
-  const preparationContext: PluginSetupContext<TBundlerCfg> = {
+  const preparationContext = {
     mode: "development",
     cwd: options.cwd,
     config,
@@ -239,7 +242,10 @@ export async function prepareDevRevision<TBundlerCfg>(
     addWatchFile(file) {
       addDependency(file, "opaque");
     },
-  };
+    addSemanticWatchFile(file) {
+      addDependency(file, "semantic");
+    },
+  } satisfies PluginIRPreparationContext<TBundlerCfg>;
 
   const reportSourceDependency = ((file: string) => {
     addDependency(file, "semantic");

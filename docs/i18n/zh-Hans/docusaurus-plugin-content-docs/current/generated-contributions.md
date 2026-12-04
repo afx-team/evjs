@@ -88,8 +88,8 @@ export const references = definePlugin({
 该限制也覆盖符号链接别名和不同插件。无效或冲突的贡献会在规划阶段报错。
 
 数据必须是严格 JSON，只能包含准备向浏览器公开的信息。完整构建计划保留在 `.ev`，
-不是公开部署 manifest。源码变化会自动被监听；插件读取其他元数据文件时，
-必须通过 `ctx.addWatchFile()` 注册这些文件。
+不是公开部署 manifest。框架会自动监听源码变化。插件读取其他元数据文件时，
+请通过[插件监听 API](./plugin-hooks)注册这些文件。
 
 该能力需要 `@utoo/pack` 1.6.0 或更新版本，并加载报告 `moduleReferencesVersion = 1`
 的配套原生绑定。旧版 Utoopack 和 Webpack 适配器

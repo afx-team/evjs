@@ -595,6 +595,13 @@ export interface FrameworkServerAppEntryMetadata {
 
 export interface PluginEmitIRContext<TBundlerCfg = unknown>
   extends Omit<PluginSetupContext<TBundlerCfg>, "irState"> {
+  /**
+   * Re-evaluate IR when this input changes. In dev, identical framework output
+   * keeps the current session. Other commands record the input as a watch file.
+   * Use addWatchFile() if the input can change runtime behavior or emit.state()
+   * values such as irState while leaving framework output unchanged.
+   */
+  addSemanticWatchFile?(file: string): void;
   readonly framework: FrameworkView;
   readonly emit: EmitApi;
   slot<K extends FrameworkSlotName>(name: K): FrameworkSlot<K>;

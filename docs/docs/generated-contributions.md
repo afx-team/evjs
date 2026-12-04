@@ -102,8 +102,8 @@ plugins. Invalid or conflicting contributions fail during planning.
 
 Payloads must be strict JSON and should contain only information meant for the
 browser. The complete build plan stays in `.ev`; it is not a public deployment
-manifest. Source changes are watched automatically. Plugins reading additional
-metadata files must register those files with `ctx.addWatchFile()`.
+manifest. Source changes are watched automatically. Register additional metadata
+files using the [plugin watch API](./plugin-hooks).
 
 This capability requires `@utoo/pack` 1.6.0 or newer with a matching native binding
 reporting `moduleReferencesVersion = 1`. Older Utoopack builds and the Webpack
