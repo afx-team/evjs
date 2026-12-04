@@ -1,0 +1,36 @@
+docs/docs/config.md
+  s_b28cb6bbe1b3ac::t_48440bca383145 53,64-65
+packages/ev/tests/lazy-routes.test.ts
+  s_b28cb6bbe1b3ac::t_645ee8d1cab5db 54,192-193,195,197-198,200,202-204,206,218-222
+  s_b28cb6bbe1b3ac::t_3ca9a9605a14af 194,205,207,211,215-217,223
+docs/i18n/zh-Hans/docusaurus-plugin-content-docs/current/project-structure.md
+  s_b28cb6bbe1b3ac::t_48440bca383145 197
+packages/ev/src/config/resolution.ts
+  s_b28cb6bbe1b3ac::t_c71d28508dc3ba 421,2027
+e2e/cases/complex-routing.ts
+  s_b28cb6bbe1b3ac::t_645ee8d1cab5db 3
+packages/ev/src/_internal/build/plan/create-build-plan.ts
+  s_b28cb6bbe1b3ac::t_c71d28508dc3ba 503,629-631,738
+docs/i18n/zh-Hans/docusaurus-plugin-content-docs/current/config.md
+  s_b28cb6bbe1b3ac::t_48440bca383145 51,58
+docs/docs/project-structure.md
+  s_b28cb6bbe1b3ac::t_48440bca383145 216
+packages/ev/src/_internal/build/graph/create-core-graph.ts
+  s_b28cb6bbe1b3ac::t_c71d28508dc3ba 300-307,500,517,536
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "690f7d0f0d4579ce6ef7993071ec3ce0b79bb2ad",
+  "prompts": {},
+  "sessions": {
+    "s_b28cb6bbe1b3ac": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a37-0011-7703-b289-13a9c60cfa88",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}
