@@ -83,10 +83,7 @@ export async function startUtoopackServerProject(options: {
   const close = (): Promise<void> => {
     closePromise ??= (async () => {
       // Shutdown must run alongside iterator cancellation to unblock pending next().
-      const errors = await rejections([
-        watch?.close(),
-        persistentCaching ? project?.shutdown() : project?.onExit(),
-      ]);
+      const errors = await rejections([watch?.close(), project?.shutdown()]);
       errors.push(...(await rejections([lock?.unlock()])));
       if (errors.length)
         throw new AggregateError(
