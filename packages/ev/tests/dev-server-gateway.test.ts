@@ -14,13 +14,19 @@ afterEach(async () => {
 });
 async function setup(
   fetch: Parameters<typeof serve>[0]["fetch"],
-  options: Partial<Parameters<typeof startDevServerGateway>[0]> = {},
+  {
+    https,
+    ...options
+  }: {
+    port?: number;
+    drainTimeoutMs?: number;
+    https?: { key: string; cert: string };
+  } = {},
 ) {
   const abort = new AbortController();
   const gateway = await startDevServerGateway({
-    cwd: process.cwd(),
     port: 0,
-    https: false,
+    tls: https,
     signal: abort.signal,
     ...options,
   });
@@ -30,7 +36,7 @@ async function setup(
     {
       host: "127.0.0.1",
       port: gateway.upstreamPort,
-      https: options.https || undefined,
+      https,
     },
   );
   if (!child.listening) await once(child, "listening");
@@ -52,9 +58,7 @@ describe("development API server gateway", () => {
   ] as const)("reserves the API child's loopback port until %s", async (action) => {
     const abort = new AbortController();
     const gateway = await startDevServerGateway({
-      cwd: process.cwd(),
       port: 0,
-      https: false,
       signal: abort.signal,
     });
     const upstream = net.createServer();
@@ -152,6 +156,42 @@ describe("development API server gateway", () => {
     release?.();
     await expect(request).resolves.toBe("finished");
     await expect(drain).resolves.toBeUndefined();
+  });
+
+  it("drains an admitted POST and rejects late POSTs when ending a Session", async () => {
+    const started = Promise.withResolvers<string>();
+    const release = Promise.withResolvers<void>();
+    const handler = vi.fn(async (request: Request) => {
+      const body = await request.text();
+      started.resolve(body);
+      await release.promise;
+      return new Response(body);
+    });
+    const { gateway } = await setup(handler);
+    gateway.resume();
+    const post = (body: string) =>
+      fetch(gateway.origin, {
+        method: "POST",
+        body,
+        signal: AbortSignal.timeout(2_000),
+      });
+    const admitted = post("old");
+    void admitted.catch(() => {});
+    try {
+      await expect(started.promise).resolves.toBe("old");
+      const drain = gateway.suspend(new Error("Changing Session"));
+      const late = await post("late");
+      expect(late.status).toBe(503);
+      expect(await late.text()).toContain("Changing Session");
+      release.resolve();
+      expect(await (await admitted).text()).toBe("old");
+      await drain;
+      gateway.resume();
+      expect(await (await post("new")).text()).toBe("new");
+      expect(handler).toHaveBeenCalledTimes(2);
+    } finally {
+      release.resolve();
+    }
   });
 
   it("ends long responses after the grace period without replaying POSTs or releasing queued requests", async () => {
@@ -311,9 +351,7 @@ describe("development API server gateway", () => {
   it("reuses upstream keep-alive connections and resets the pool across suspend/resume", async () => {
     const abort = new AbortController();
     const gateway = await startDevServerGateway({
-      cwd: process.cwd(),
       port: 0,
-      https: false,
       signal: abort.signal,
     });
     let connectionCount = 0;
@@ -351,9 +389,7 @@ describe("development API server gateway", () => {
   it("forwards HTTP WebSocket upgrades bidirectionally and tears down tunnels on suspend", async () => {
     const abort = new AbortController();
     const gateway = await startDevServerGateway({
-      cwd: process.cwd(),
       port: 0,
-      https: false,
       signal: abort.signal,
       drainTimeoutMs: 5_000,
     });
@@ -500,9 +536,8 @@ describe("development API server gateway", () => {
   it("forwards HTTPS (wss) upgrades over TLS", async () => {
     const abort = new AbortController();
     const gateway = await startDevServerGateway({
-      cwd: process.cwd(),
       port: 0,
-      https: TEST_TLS,
+      tls: TEST_TLS,
       signal: abort.signal,
     });
     const upstream = https.createServer(TEST_TLS, (_req, res) => {

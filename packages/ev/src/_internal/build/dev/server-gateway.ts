@@ -7,8 +7,8 @@ import https from "node:https";
 import type { Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import {
+  type ClientDevMiddlewareTlsCredentials,
   holdDevLoopbackPort,
-  resolveClientDevMiddlewareTlsCredentials,
 } from "./client-middleware-server.js";
 
 export interface DevServerGateway {
@@ -18,8 +18,8 @@ export interface DevServerGateway {
   releaseUpstreamPort(): Promise<void>;
   /** Rejects only for an unexpected public listener failure. */
   readonly failure: Promise<never>;
-  /** Block admission, drain responses, then end any left after the grace period. */
-  suspend(): Promise<void>;
+  /** Drain active responses. Queue new requests unless given a 503 reason. */
+  suspend(reason?: Error): Promise<void>;
   /** Hold new requests during a runtime metadata update and return 503 if it stalls. */
   holdRequests(): () => void;
   resume(): void;
@@ -29,10 +29,9 @@ export interface DevServerGateway {
 }
 
 interface StartDevServerGatewayOptions {
-  cwd: string;
   port: number;
-  https: false | { key: string; cert: string };
-  signal: AbortSignal;
+  tls?: ClientDevMiddlewareTlsCredentials;
+  signal?: AbortSignal;
   drainTimeoutMs?: number;
 }
 
@@ -94,13 +93,9 @@ function formatRawHttpResponseHead(
 export async function startDevServerGateway(
   options: StartDevServerGatewayOptions,
 ): Promise<DevServerGateway> {
-  options.signal.throwIfAborted();
+  const { signal, tls } = options;
+  signal?.throwIfAborted();
   const drainTimeoutMs = options.drainTimeoutMs ?? DRAIN_TIMEOUT_MS;
-  const tls = await resolveClientDevMiddlewareTlsCredentials(
-    options.cwd,
-    options.https,
-  );
-  options.signal.throwIfAborted();
 
   let state: "suspended" | "holding" | "ready" | "failed" | "closed" =
     "suspended";
@@ -354,7 +349,12 @@ export async function startDevServerGateway(
             "upgrade",
             (upstream, socket, upstreamHead: Buffer) => {
               upstreamSocket = socket;
-              if (settled || state === "suspended" || state === "closed") {
+              if (
+                settled ||
+                drain ||
+                state === "suspended" ||
+                state === "closed"
+              ) {
                 cancel();
                 return;
               }
@@ -452,7 +452,7 @@ export async function startDevServerGateway(
     if (closePromise) return closePromise;
     clearHold();
     state = "closed";
-    options.signal.removeEventListener("abort", onAbort);
+    signal?.removeEventListener("abort", onAbort);
     settleDrain(
       new Error("[evjs] Development API gateway closed while draining."),
     );
@@ -484,12 +484,12 @@ export async function startDevServerGateway(
         resolve();
       });
     });
-    options.signal.throwIfAborted();
+    signal?.throwIfAborted();
     // The bundler probes for its own private listener before the API child binds.
     ({ port: upstreamPort, release: releaseUpstreamPort } =
       await holdDevLoopbackPort());
-    options.signal.addEventListener("abort", onAbort, { once: true });
-    options.signal.throwIfAborted();
+    signal?.addEventListener("abort", onAbort, { once: true });
+    signal?.throwIfAborted();
     const address = server.address();
     if (!address || typeof address === "string") {
       throw new Error("[evjs] Development API gateway has no TCP address.");
@@ -520,14 +520,15 @@ export async function startDevServerGateway(
           resume();
         };
       },
-      suspend() {
+      suspend(reason) {
         if (state === "closed") {
           return Promise.reject(
             new Error("[evjs] Development API gateway is closed."),
           );
         }
         clearHold();
-        state = "suspended";
+        if (reason) rejectRequests(reason);
+        else state = "suspended";
         for (const tunnel of tunnels) tunnel.cancel();
         if (active.size === 0) {
           resetUpstreamAgent();
