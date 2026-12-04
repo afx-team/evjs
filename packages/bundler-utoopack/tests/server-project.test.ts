@@ -1,7 +1,13 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { createRequire } from "node:module";
+import os from "node:os";
 import path from "node:path";
 import type { ConfigComplete } from "@utoo/pack";
-import { describe, expect, it } from "vitest";
-import { createUtoopackClientDevConfig } from "../src/adapter/development/server-project.js";
+import { describe, expect, it, vi } from "vitest";
+import {
+  createUtoopackClientDevConfig,
+  startUtoopackServerProject,
+} from "../src/adapter/development/server-project.js";
 
 describe("Utoopack client and server Project separation", () => {
   it("preserves client-only configurations", () => {
@@ -62,4 +68,25 @@ describe("Utoopack client and server Project separation", () => {
       path.join(cwd, ".turbopack/evjs/development/client-server"),
     );
   });
+});
+
+it("shuts down the native server Project once with persistent caching disabled", async () => {
+  const binding: typeof import("@utoo/pack/cjs/binding.js") = createRequire(
+    import.meta.url,
+  )("@utoo/pack/cjs/binding.js");
+  const cwd = await mkdtemp(path.join(os.tmpdir(), "evjs-server-close-"));
+  const shutdown = vi.spyOn(binding, "projectShutdown");
+  try {
+    const project = await startUtoopackServerProject({
+      cwd,
+      config: { entry: [], persistentCaching: false },
+      async onBuild() {},
+      onError() {},
+    });
+    await Promise.all([project.close(), project.close()]);
+    expect(shutdown).toHaveBeenCalledTimes(1);
+  } finally {
+    shutdown.mockRestore();
+    await rm(cwd, { recursive: true, force: true });
+  }
 });
