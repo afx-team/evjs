@@ -88,6 +88,22 @@ function createSpaHistoryFallbackContext(plan: BuildPlan): string {
   return `^${exclusions}/(?!turbopack-hmr$)(?!.*\\.[^/]+$).+`;
 }
 
+export function createSpaDocumentMatcher(plan: BuildPlan) {
+  const history = new RegExp(createSpaHistoryFallbackContext(plan));
+  const serverRoutes = createFrameworkProxyContexts(plan).map(
+    (pattern) => new RegExp(pattern),
+  );
+  const documents = new Set(
+    [
+      "/",
+      "/index.html",
+      ...(plan.html[0]?.aliases ?? []).map((file) => `/${file}`),
+    ].filter((name) => !serverRoutes.some((route) => route.test(name))),
+  );
+  return (pathname: string) =>
+    documents.has(pathname) || history.test(pathname);
+}
+
 /**
  * Create a utoopack configuration object from Config.
  *

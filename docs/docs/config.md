@@ -50,6 +50,7 @@ export default defineConfig({
 | --- | --- | --- |
 | `mode` | `"spa" \| "mpa"` | Required navigation/document model |
 | `basepath` | `string` | Optional SPA-only browser route prefix |
+| `lazyRoutes` | `boolean` | SPA only. Defaults to `false`, so Page modules load with the application. Set `true` to load eligible Pages on demand in development and production. |
 | `html` | `string` | Shared HTML template; defaults to `./index.html` |
 | `mount` | `string` | React mount selector; defaults to `#app` |
 
@@ -59,6 +60,12 @@ See [Pages and Routing](./client-routes) for their capability differences.
 navigation targets remain application-relative, while browser, development,
 SSR, and deployment paths receive the prefix. Omit it for a root-mounted SPA.
 The value must be an absolute, non-root static pathname such as `/next`.
+
+With `lazyRoutes: true`, route matching, layouts, and adjacent error and
+not-found boundaries are available at startup. Pages exporting `validateSearch` or `pendingComponent`
+load eagerly so they can participate in the first match. Pages with unresolved
+exports, such as `export *`, also load eagerly. For split Pages, navigation
+loads the module before calling its `beforeLoad` and `loader`.
 
 ## Page configuration
 

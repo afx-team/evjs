@@ -2,29 +2,29 @@
  * Keep project-relative inputs anchored to the application while allowing
  * Utoopack to discover the enclosing workspace root for hoisted dependencies.
  */
-import type { ConfigComplete } from "@utoo/pack";
+import type {
+  ConfigComplete,
+  DevServerBuildContext,
+  DevServerClientBuildContext,
+  DevServerHandle,
+  StartServerOptions,
+} from "@utoo/pack";
 import { assertUtoopackModuleReferenceSupport } from "../config/module-references.js";
 
-export interface UtoopackClientBuildContext {
-  clientPaths: string[];
-  isRebuild: boolean;
-}
+export type UtoopackClientBuildContext = DevServerClientBuildContext;
 
 type UtoopackBuildRuntime = Pick<typeof import("@utoo/pack"), "build"> & {
   moduleReferencesVersion?: number;
 };
-// This bridge uses the void-returning serve overload; Session teardown is
-// owned by the native-owner Worker rather than the optional dev server handle.
-type UtoopackDevRuntime = {
+export type UtoopackDevRuntime = {
   moduleReferencesVersion?: number;
+  devServerBuildPublicationVersion?: number;
   serve(
-    ...args: Parameters<typeof import("@utoo/pack")["serve"]>
-  ): Promise<void>;
-};
-type UtoopackServerOptions = NonNullable<
-  Parameters<UtoopackDevRuntime["serve"]>[3]
-> & {
-  onClientBuild?(context: UtoopackClientBuildContext): void | Promise<void>;
+    options: { config: ConfigComplete },
+    projectPath: string,
+    rootPath: undefined,
+    serverOptions: StartServerOptions & { returnHandle: true },
+  ): Promise<Pick<DevServerHandle, "close">>;
 };
 
 export function runUtoopackBuild(
@@ -40,8 +40,55 @@ export function runUtoopackDevServer(
   runtime: UtoopackDevRuntime,
   config: ConfigComplete,
   projectPath: string,
-  serverOptions: UtoopackServerOptions,
-): Promise<void> {
+  serverOptions: StartServerOptions,
+): Promise<Pick<DevServerHandle, "close">> {
   assertUtoopackModuleReferenceSupport(runtime, config);
-  return runtime.serve({ config }, projectPath, undefined, serverOptions);
+  return runtime
+    .serve({ config }, projectPath, undefined, {
+      ...serverOptions,
+      handleSignals: false,
+      returnHandle: true,
+    })
+    .then((handle) => {
+      if (typeof handle?.close !== "function") {
+        throw new Error(
+          "[evjs] @utoo/pack serve() did not return a closable development server. Check that the installed Pack supports returnHandle.",
+        );
+      }
+      return handle;
+    });
+}
+
+/** A failed first server compilation falls back to isolated Projects so the
+ * client can serve diagnostics and keep watching its healthy pages. Pack closes
+ * the failed Project before rejecting. Host and cleanup errors remain fatal. */
+export async function tryRunUtoopackMixedProject(
+  runtime: UtoopackDevRuntime,
+  config: ConfigComplete,
+  projectPath: string,
+  serverOptions: StartServerOptions,
+  publish: (context: DevServerBuildContext) => Promise<void>,
+): Promise<Pick<DevServerHandle, "close"> | undefined> {
+  if (!config.server?.entry || runtime.devServerBuildPublicationVersion !== 1) {
+    return undefined;
+  }
+  let publicationStarted = false;
+  try {
+    return await runUtoopackDevServer(runtime, config, projectPath, {
+      ...serverOptions,
+      onBuild(context) {
+        publicationStarted = true;
+        return publish(context);
+      },
+    });
+  } catch (error) {
+    if (
+      !publicationStarted &&
+      error instanceof Error &&
+      error.name === "ModuleBuildError"
+    ) {
+      return undefined;
+    }
+    throw error;
+  }
 }

@@ -13,6 +13,7 @@ import type {
   BundlerDevController,
 } from "../src/_internal/build/bundler/contracts.js";
 import { dev } from "../src/_internal/build/commands.js";
+import { reserveClientDevMiddlewareUpstreamPort } from "../src/_internal/build/dev/client-middleware-server.js";
 
 const API_READY_MARKER = "__EVJS_API_READY__";
 const updateTimeoutMs = 10_000;
@@ -122,7 +123,10 @@ async function writeFile(file: string, source: string): Promise<void> {
   await fs.promises.writeFile(file, source, "utf-8");
 }
 
-function createServerFacts(plan: BuildPlan): BundlerBuildFacts {
+function createServerFacts(
+  plan: BuildPlan,
+  extension: string,
+): BundlerBuildFacts {
   const serverEntries = plan.entries.filter(
     (entry) => entry.environment === "server",
   );
@@ -134,7 +138,7 @@ function createServerFacts(plan: BuildPlan): BundlerBuildFacts {
     serverEntryAssets: Object.fromEntries(
       serverEntries.map((entry) => [
         entry.name,
-        { js: [`${entry.name}.js`], css: [] },
+        { js: [`${entry.name}.${extension}`], css: [] },
       ]),
     ),
   };
@@ -147,8 +151,9 @@ async function emitServerBuild(
     facts: BundlerBuildFacts,
   ) => BundlerBuildFactsDisposition | Promise<BundlerBuildFactsDisposition>,
   source = "export default { fetch() { return new Response('ok'); } };",
+  extension = "js",
 ): Promise<void> {
-  const facts = createServerFacts(plan);
+  const facts = createServerFacts(plan, extension);
   const runtimeEntry = plan.entries.find(
     (entry) => entry.kind === "server-runtime",
   );
@@ -201,7 +206,12 @@ describe("immutable dev API process coverage", () => {
 
     await expect(
       dev(
-        { output: { client: "dist/client", server: "dist/server" } },
+        {
+          output: { client: "dist/client", server: "dist/server" },
+          server: {
+            dev: { port: await reserveClientDevMiddlewareUpstreamPort() },
+          },
+        },
         { cwd, bundler },
       ),
     ).rejects.toThrow("API server port is already in use");
@@ -213,7 +223,7 @@ describe("immutable dev API process coverage", () => {
     ]);
   });
 
-  it("drains requests and forwards queued GET, HEAD and POST once after readiness", async () => {
+  it("drains a CommonJS runtime and forwards queued requests once an ESM runtime with top-level await is ready", async () => {
     const cwd = await createServerProject();
     const launchCwd = process.cwd();
     expect(cwd).not.toBe(launchCwd);
@@ -224,14 +234,18 @@ describe("immutable dev API process coverage", () => {
     const events: string[] = [];
     const abort = new AbortController();
     let running: Promise<void> | undefined;
-    let rebuild = async () => {};
+    let rebuild!: (
+      revision: number,
+      extension: string,
+      format?: "commonjs",
+    ) => Promise<void>;
     let origin = "";
     const source = (revision: number) => `
-const fs = require("node:fs");
+${revision ? 'const fs = await import("node:fs");' : 'const fs = require("node:fs");'}
 console.log("loading:${revision}");
 console.log("cwd:" + process.cwd());
 if (${revision}) while (!fs.existsSync(${JSON.stringify(readyGate)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
-module.exports.fetch = async request => {
+const fetch = async request => {
   const body = await request.text();
   if (request.method === "POST") console.log("post:" + JSON.stringify(body));
   if (new URL(request.url).pathname === "/slow") {
@@ -239,7 +253,8 @@ module.exports.fetch = async request => {
     while (!fs.existsSync(${JSON.stringify(slowGate)})) await new Promise(resolve => setTimeout(resolve, 10));
   }
   return new Response(request.method === "HEAD" ? null : "${revision}:" + body, { headers: { "x-revision": "${revision}" } });
-};`;
+};
+${revision ? "export default { fetch };" : "module.exports = { default: { fetch } };"}`;
     mockedExeca.state.spawn = (command, arguments_, options) => {
       const child = Reflect.apply(execa, undefined, [
         command,
@@ -259,19 +274,23 @@ module.exports.fetch = async request => {
       build: async () => ({}),
       async dev({ callbacks, config, plan }) {
         origin = `http://127.0.0.1:${config.server.dev.port}`;
-        const build = async (revision: number) => {
+        rebuild = async (revision, extension, format) => {
+          await writeFile(
+            path.resolve(cwd, plan.output.serverDir, "package.json"),
+            JSON.stringify({ type: revision ? "module" : "commonjs" }),
+          );
           await emitServerBuild(
             cwd,
             plan,
             (facts) =>
               callbacks.onBuildFacts(facts, { isRebuild: revision > 0 }),
             source(revision),
+            extension,
           );
           events.push(`rebuild:${revision}`);
-          await callbacks.onServerBundleReady();
+          await callbacks.onServerBundleReady(format);
         };
-        await build(0);
-        rebuild = () => build(1);
+        await rebuild(0, "js", "commonjs");
         return createTestDevController();
       },
     };
@@ -290,14 +309,21 @@ module.exports.fetch = async request => {
         path.join(cwd, "node_modules"),
         "dir",
       );
-      running = dev({}, { cwd, bundler });
+      running = dev(
+        {
+          server: {
+            dev: { port: await reserveClientDevMiddlewareUpstreamPort() },
+          },
+        },
+        { cwd, bundler },
+      );
       void running.catch(() => {});
       await waitForEvent(events, API_READY_MARKER);
       expect(events).toContain(`cwd:${launchCwd}`);
       const slow = fetch(`${origin}/slow`, { signal: abort.signal });
       void slow.catch(() => {});
       await waitForEvent(events, "slow-started");
-      const rebuilding = rebuild();
+      const rebuilding = rebuild(1, "js");
       void rebuilding.catch(() => {});
       await waitForEvent(events, "rebuild:1");
       await new Promise((resolve) => setTimeout(resolve, 100));
@@ -330,6 +356,9 @@ module.exports.fetch = async request => {
           `post:${JSON.stringify(body)}`,
         ]),
       );
+      // An explicit .mjs entry takes precedence over an adapter's CommonJS hint.
+      await rebuild(2, "mjs", "commonjs");
+      await expect(send()).resolves.toBe("2:2:");
     } finally {
       await fs.promises.writeFile(slowGate, "release");
       await fs.promises.writeFile(readyGate, "release");

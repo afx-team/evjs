@@ -7,17 +7,21 @@ import https from "node:https";
 import type { Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import {
-  reserveClientDevMiddlewareUpstreamPort,
+  holdDevLoopbackPort,
   resolveClientDevMiddlewareTlsCredentials,
 } from "./client-middleware-server.js";
 
 export interface DevServerGateway {
   readonly origin: string;
   readonly upstreamPort: number;
+  /** Release the initial upstream reservation immediately before starting the API child. */
+  releaseUpstreamPort(): Promise<void>;
   /** Rejects only for an unexpected public listener failure. */
   readonly failure: Promise<never>;
   /** Block admission, drain responses, then end any left after the grace period. */
   suspend(): Promise<void>;
+  /** Hold new requests during a runtime metadata update and return 503 if it stalls. */
+  holdRequests(): () => void;
   resume(): void;
   /** Fail queued and future requests until a successful resume. */
   fail(error: unknown): void;
@@ -39,6 +43,7 @@ interface GatewayRequest {
 }
 
 const DRAIN_TIMEOUT_MS = 10_000;
+const HOLD_TIMEOUT_MS = 10_000;
 
 function createUpstreamHttpHeaders(
   headers: IncomingMessage["headers"],
@@ -97,9 +102,12 @@ export async function startDevServerGateway(
   );
   options.signal.throwIfAborted();
 
-  let state: "suspended" | "ready" | "failed" | "closed" = "suspended";
+  let state: "suspended" | "holding" | "ready" | "failed" | "closed" =
+    "suspended";
+  let holdTimer: NodeJS.Timeout | undefined;
   let unavailableReason: unknown;
   let upstreamPort = 0;
+  let releaseUpstreamPort: (() => Promise<void>) | undefined;
   let closePromise: Promise<void> | undefined;
   const pending = new Set<GatewayRequest>();
   const active = new Set<GatewayRequest>();
@@ -408,11 +416,25 @@ export async function startDevServerGateway(
       }
     },
   );
-  const fail = (error: unknown) => {
-    if (state === "closed") return;
+  const clearHold = () => {
+    clearTimeout(holdTimer);
+    holdTimer = undefined;
+  };
+  const rejectRequests = (error: unknown) => {
     state = "failed";
     unavailableReason = error;
     for (const exchange of pending) exchange.unavailable(error);
+  };
+  const fail = (error: unknown) => {
+    if (state === "closed") return;
+    clearHold();
+    rejectRequests(error);
+  };
+  const resume = () => {
+    if (state === "closed" || holdTimer) return;
+    state = "ready";
+    unavailableReason = undefined;
+    for (const exchange of pending) exchange.forward();
   };
   const unexpected = (error: unknown) => {
     if (state === "closed") return;
@@ -428,6 +450,7 @@ export async function startDevServerGateway(
 
   const close = (): Promise<void> => {
     if (closePromise) return closePromise;
+    clearHold();
     state = "closed";
     options.signal.removeEventListener("abort", onAbort);
     settleDrain(
@@ -447,7 +470,7 @@ export async function startDevServerGateway(
         else resolve();
       });
       for (const socket of sockets) socket.destroy();
-    });
+    }).finally(() => releaseUpstreamPort?.());
     return closePromise;
   };
   const onAbort = () => {
@@ -461,9 +484,11 @@ export async function startDevServerGateway(
         resolve();
       });
     });
-    options.signal.addEventListener("abort", onAbort, { once: true });
     options.signal.throwIfAborted();
-    upstreamPort = await reserveClientDevMiddlewareUpstreamPort();
+    // The bundler probes for its own private listener before the API child binds.
+    ({ port: upstreamPort, release: releaseUpstreamPort } =
+      await holdDevLoopbackPort());
+    options.signal.addEventListener("abort", onAbort, { once: true });
     options.signal.throwIfAborted();
     const address = server.address();
     if (!address || typeof address === "string") {
@@ -472,15 +497,36 @@ export async function startDevServerGateway(
     return {
       origin: `${tls ? "https" : "http"}://localhost:${address.port}`,
       upstreamPort,
+      releaseUpstreamPort,
       failure,
       fail,
       close,
+      resume,
+      holdRequests() {
+        if (state !== "ready") return () => {};
+        state = "holding";
+        const timer = setTimeout(() => {
+          // A late publication can still succeed. Serve 503 until its metadata is ready.
+          rejectRequests(
+            new Error(
+              `SPA route update timed out after ${HOLD_TIMEOUT_MS} ms.`,
+            ),
+          );
+        }, HOLD_TIMEOUT_MS).unref();
+        holdTimer = timer;
+        return () => {
+          if (holdTimer !== timer) return;
+          clearHold();
+          resume();
+        };
+      },
       suspend() {
         if (state === "closed") {
           return Promise.reject(
             new Error("[evjs] Development API gateway is closed."),
           );
         }
+        clearHold();
         state = "suspended";
         for (const tunnel of tunnels) tunnel.cancel();
         if (active.size === 0) {
@@ -499,12 +545,6 @@ export async function startDevServerGateway(
           drain = { promise, settle, timer };
         }
         return drain.promise;
-      },
-      resume() {
-        if (state === "closed") return;
-        state = "ready";
-        unavailableReason = undefined;
-        for (const exchange of pending) exchange.forward();
       },
     };
   } catch (error) {

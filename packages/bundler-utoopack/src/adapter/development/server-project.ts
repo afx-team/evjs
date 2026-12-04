@@ -41,7 +41,7 @@ export function createUtoopackClientDevConfig(
 export async function startUtoopackServerProject(options: {
   cwd: string;
   config: ConfigComplete;
-  onBuild(): Promise<void>;
+  onBuild(diagnostic?: string): Promise<void>;
   onError(error: unknown): void;
 }): Promise<{
   ready: Promise<void>;

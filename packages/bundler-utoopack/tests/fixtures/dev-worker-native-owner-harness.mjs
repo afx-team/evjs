@@ -3,12 +3,15 @@ import { createRequire } from "node:module";
 import net from "node:net";
 import path from "node:path";
 import { markUtoopackProcessForBuild } from "../../esm/adapter/development/dev-process-mode.js";
+import { startUtoopackDevSession } from "../../esm/adapter/development/dev-session.js";
 import {
   __testing as ownerTesting,
   startUtoopackDevWorker,
 } from "../../esm/adapter/development/dev-worker-client.js";
 
-const [cwd, loaderPath, requestedPort] = process.argv.slice(2);
+const [cwd, loaderPath, requestedPort, mode] = process.argv.slice(2);
+const startSession =
+  mode === "embedded" ? startUtoopackDevSession : startUtoopackDevWorker;
 if (!cwd || !loaderPath || !requestedPort) {
   throw new Error("Native owner harness requires cwd, loader path, and port.");
 }
@@ -102,6 +105,7 @@ async function runSession(
   let releasePublication;
   let publicationBlocked = false;
   let clientPublished = false;
+  let serverPublished = false;
   let beginClientPublication;
   const clientPublication = new Promise((resolve) => {
     beginClientPublication = resolve;
@@ -114,24 +118,31 @@ async function runSession(
   const publicationGate = new Promise((resolve) => {
     releasePublication = resolve;
   });
-  const handle = startUtoopackDevWorker({
+  const handle = startSession({
     cwd,
     config,
-    async onClientBuild({ clientPaths }) {
-      const stats = await fs.promises.readFile(
-        path.join(cwd, "dist/client/stats.json"),
-        "utf8",
-      );
-      if (!clientPaths.length || !stats.includes("entrypoints")) {
-        throw new Error(
-          "Client publication ran before its outputs were ready.",
+    async onBuild(batch) {
+      if (batch.kind === "client" || batch.changedTargets?.includes("client")) {
+        const stats = await fs.promises.readFile(
+          path.join(cwd, "dist/client/stats.json"),
+          "utf8",
         );
+        if (
+          !(batch.context?.clientPaths.length ?? true) ||
+          !stats.includes("entrypoints")
+        ) {
+          throw new Error(
+            "Client publication ran before its outputs were ready.",
+          );
+        }
+        clientPublished = true;
+        beginClientPublication();
+        if (blockClientPublication) await publicationGate;
       }
-      clientPublished = true;
-      beginClientPublication();
-      if (blockClientPublication) await publicationGate;
-    },
-    async onServerBuild() {
+      if (
+        !(batch.kind === "server" || batch.changedTargets?.includes("server"))
+      )
+        return;
       try {
         const stats = JSON.parse(
           await fs.promises.readFile(
@@ -155,6 +166,7 @@ async function runSession(
       publicationBlocked = blockPublication;
       beginPublication();
       if (blockPublication) await publicationGate;
+      serverPublished = true;
     },
     onServerError: rejectPublication,
     server: {
@@ -165,11 +177,11 @@ async function runSession(
     },
   });
   try {
-    if (blockClientPublication) {
-      await clientPublication;
+    if (blockClientPublication || blockPublication) {
+      await (blockClientPublication ? clientPublication : publication);
       await handle.close();
       await handle.done;
-      return;
+      return { port, publicationClosed: publicationBlocked };
     }
     const ready = await handle.ready;
     if (!clientPublished)
@@ -181,7 +193,8 @@ async function runSession(
     if (!stats.includes("entrypoints")) {
       throw new Error("Native owner did not write Utoopack entrypoint stats.");
     }
-    if (config.server) await publication;
+    if (config.server && !serverPublished)
+      throw new Error("Dev server reported ready before server publication.");
     await handle.close();
     await handle.done;
     await assertPortAvailable(ready.port);

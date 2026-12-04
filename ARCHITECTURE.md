@@ -121,6 +121,11 @@ Programmatic `createApp()`, client route trees, and server `createRoute()`
 declarations are runtime primitives; framework convention discovery does not
 scan them.
 
+Core orders generated API routes by specificity and emits their Allow headers
+when it prepares the server entry. The generated entry registers this table
+through the server runtime's internal generated-app entry. Handler exports and
+middleware are still evaluated and checked when the application loads.
+
 Core discovers the global middleware anchor, and generated entries validate
 its export before flattening the chain. The server runtime owns method
 composition and dispatch. Global and selected method middleware use one Hono
@@ -257,10 +262,28 @@ Built-in adapters under `@evjs/ev/deployment` can additionally emit:
 
 Normal component, style, and asset edits stay on the bundler HMR/watch path.
 A long-lived Supervisor owns framework dependency watching, reserved ports,
-signals, and a sequence of immutable development Sessions. Each Session owns
-one fixed config, CoreGraph, BuildPlan, plugin-hook set, generated IR image,
-and bundler controller; adapters are never asked to replace those inputs in
-place.
+signals, and the active development Session. Each Session owns fixed compiler
+inputs, plugin hooks, and a bundler controller. Utoopack can adopt a new
+framework output snapshot for client-rendered SPA routes when its compiler
+configuration and server entry sources are identical. This path requires a
+plugin-free application with one `index.html` and no custom dev proxies or
+server functions. The framework keeps the last committed HTML in memory. The
+public listener uses the adapter's SPA history and API route matchers to serve
+that document with its exact byte length while compiler outputs are replaced.
+The framework embeds a fresh
+marker in the generated browser entry and checks it against the emitted entry
+assets while the adapter holds its write queue. Publication updates route
+metadata in the API child and then notifies visible documents. Other semantic
+changes replace the Session.
+
+The Utoopack client listens on a private loopback port. The Supervisor retains
+the public HTTP(S) listener across Session replacement and attaches each ready
+upstream with that Session's middleware. Retiring a Session closes its active
+HTTP and WebSocket connections. New requests get a temporary 503 until the next
+upstream attaches. Visible development documents subscribe to the public
+listener's Session ID. They reload when a new Session attaches and release the
+event stream in the background. The listener closes when the Supervisor stops or switches to
+an adapter or TLS configuration that requires another listener.
 
 Shutdown keeps signal handlers and the process alive while the Supervisor
 closes the Session and releases its ports. Repeated SIGTERM waits for the
@@ -280,25 +303,35 @@ HTTPS is preserved on both sides of the gateway so request URLs retain the
 public scheme and Host. Semantic Session replacement still closes the whole
 Session before starting its successor.
 
-The Utoopack adapter keeps one native-owner Worker for the lifetime of
-`ev dev`. That Worker is the only development realm that loads Utoopack's
-native binding: it registers the process-global loader scheduler and owns all
-native Projects. Sessions own a client HMR Project and, when needed, a server
-Project with separate cache locks and private auxiliary output. Only the server
-Project writes canonical server assets. It subscribes to endpoint changes,
+The Utoopack adapter selects one native owner before loading the addon.
+Pack runtimes supporting embedded fatal error reporting and natural Session
+shutdown run directly in the framework host. The host calls the publication
+callbacks and function-valued proxy rewrites directly. Older releases keep one
+native-owner Worker for the lifetime of `ev dev`. The selected realm owns the
+process-global loader scheduler and all native Projects. On Pack versions with
+awaited project-wide build publication, a full-stack Session uses one Project
+for client HMR and server output. Pack
+holds its write queue until the framework publishes both outputs and the API
+is ready. Each batch identifies which targets changed. Client-only edits
+refresh HTML and assets without restarting the API.
+
+Earlier Pack versions, and mixed Sessions whose first compilation fails before
+publication, use a client HMR Project and a server Project with separate cache
+locks and private auxiliary output. Only the server Project writes canonical
+server assets on this path. It subscribes to endpoint changes,
 awaits endpoint writes and complete stats, and waits for the host to finish
 publication and API readiness before writing the next batch. The first
 batch publishes even with compile diagnostics so client pages remain available;
 later failing batches keep the last valid server output. Individual Sessions
-fully release their Projects, HTTP server, subscriptions, and cache locks. The host
-exchanges cloneable Session commands with the owner and retains only callbacks
+fully release their Projects, HTTP server, subscriptions, and cache locks.
+On the Worker path the host exchanges cloneable commands and retains callbacks
 that cannot cross the Worker boundary, such as function-valued proxy rewrites.
-Successful Utoopack process-exit requests are converted into Session-close
-acknowledgements inside the owner; unexpected exits, scheduler failures, and
+The owner awaits the embedded dev server's close handle before acknowledging
+Session shutdown. Unexpected exits, scheduler failures, and
 shutdown timeouts poison the owner and prevent an overlapping replacement.
 Production build and development ownership cannot be mixed in one process;
-development also rejects a host-preloaded Utoopack binding before it creates
-the owner Worker.
+development also rejects a host-preloaded Utoopack binding before selecting
+its owner.
 
 Framework watchers cover opaque config/plugin inputs, semantic analysis
 dependencies, and Page/API topology. They compare file content and stable
@@ -309,7 +342,7 @@ generated IR image without writing them, and computes a stable semantic
 fingerprint that excludes volatile fields such as `buildId`.
 
 If the fingerprint is unchanged, the active Session remains in place. If it
-changes, the Supervisor closes the old Session completely, publishes the
+changes outside that SPA update path, the Supervisor closes the old Session completely, publishes the
 candidate generated image, and starts a new Session. Preparation failure keeps
 the old Session active and is retried only after another real input change.
 Once replacement begins, failure is fail-stop because the old Session has

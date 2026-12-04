@@ -1,6 +1,9 @@
 import { createExampleTest, expect } from "../fixtures";
 
-const test = createExampleTest("complex-routing");
+// Exercise navigation and route lifecycles across lazy page chunks.
+const test = createExampleTest("complex-routing", {
+  routing: { mode: "spa", lazyRoutes: true },
+});
 
 test.describe("complex-routing", () => {
   test("renders home page with navigation", async ({ page, baseURL }) => {
@@ -24,7 +27,12 @@ test.describe("complex-routing", () => {
   }) => {
     await page.goto(baseURL);
 
+    const routeScript = page.waitForResponse(
+      (response) =>
+        response.request().resourceType() === "script" && response.ok(),
+    );
     await page.locator("nav").getByText("Posts").click();
+    await routeScript;
 
     await expect(page.getByRole("heading", { name: "Posts" })).toBeVisible({
       timeout: 10_000,

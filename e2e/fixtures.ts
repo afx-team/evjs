@@ -42,7 +42,10 @@ type FrameworkRuntimeOutput = NonNullable<BuildResult["frameworkRuntime"]>;
 type BuildExampleResult = {
   frameworkRuntime?: FrameworkRuntimeOutput;
 };
-type ExampleConfigOverrides = Pick<Config<unknown>, "transport" | "plugins">;
+type ExampleConfigOverrides = Pick<
+  Config<unknown>,
+  "transport" | "plugins" | "routing"
+>;
 
 /**
  * Content-type mapping for static file serving.

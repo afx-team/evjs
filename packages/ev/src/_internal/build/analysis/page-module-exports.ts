@@ -31,7 +31,7 @@ export type PageRouteLifecycleExport =
 export interface PageModuleExportAnalysis {
   renderingConfig: PageRenderingConfigExport[];
   routeLifecycle: PageRouteLifecycleExport[];
-  hasExportAll?: true;
+  hasUnresolvedExports?: true;
 }
 
 /**
@@ -47,7 +47,7 @@ export interface PageModuleExportAnalysis {
 export function requiresEagerPageRouteModule(
   analysis: PageModuleExportAnalysis,
 ): boolean {
-  if (analysis.hasExportAll) {
+  if (analysis.hasUnresolvedExports) {
     return true;
   }
   return analysis.routeLifecycle.some((name) =>
@@ -61,14 +61,25 @@ export function analyzePageModuleExports(
 ): PageModuleExportAnalysis {
   const { ast } = parseRouteModuleWithError(source);
   if (!ast) {
-    return { renderingConfig: [], routeLifecycle: [] };
+    return {
+      renderingConfig: [],
+      routeLifecycle: [],
+      hasUnresolvedExports: true,
+    };
   }
 
   const exportedNames = new Set(collectModuleExportNames(ast.body));
-  const hasExportAll = ast.body.some(
+  // The name collector handles explicit bindings. A wildcard or a destructured
+  // declaration can expose a synchronous route option without naming it here.
+  const hasUnresolvedExports = ast.body.some(
     (item) =>
-      item.type === "ExportAllDeclaration" &&
-      (item as { typeOnly?: boolean }).typeOnly !== true,
+      (item.type === "ExportAllDeclaration" &&
+        (item as { typeOnly?: boolean }).typeOnly !== true) ||
+      (item.type === "ExportDeclaration" &&
+        item.declaration.type === "VariableDeclaration" &&
+        item.declaration.declarations.some(
+          ({ id }) => id.type !== "Identifier",
+        )),
   );
   return {
     renderingConfig: PAGE_RENDERING_CONFIG_EXPORTS.filter((name) =>
@@ -77,6 +88,6 @@ export function analyzePageModuleExports(
     routeLifecycle: PAGE_ROUTE_LIFECYCLE_EXPORTS.filter((name) =>
       exportedNames.has(name),
     ),
-    ...(hasExportAll ? { hasExportAll: true as const } : {}),
+    ...(hasUnresolvedExports ? { hasUnresolvedExports: true as const } : {}),
   };
 }

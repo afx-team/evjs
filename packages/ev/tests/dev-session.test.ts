@@ -1,18 +1,21 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { withActiveBundler } from "../src/_internal/build/bundler/config.js";
 import type {
   BundlerAdapter,
   BundlerDevContext,
   BundlerDevController,
 } from "../src/_internal/build/bundler/contracts.js";
+import { prepareDevRevision } from "../src/_internal/build/dev/revision.js";
 import {
   formatDevPageUrls,
   startDevSession,
 } from "../src/_internal/build/dev/session.js";
+import * as spaPages from "../src/_internal/build/dev/spa-pages.js";
 import { createCoreGraph } from "../src/_internal/build/graph/index.js";
+import * as frameworkOutput from "../src/_internal/build/output/framework-output.js";
 import { createBuildPlan } from "../src/_internal/build/plan/index.js";
 import { resolveConfig } from "../src/config/index.js";
 import type { Plugin } from "../src/plugin/index.js";
@@ -123,6 +126,117 @@ afterEach(async () => {
 });
 
 describe("immutable dev session", () => {
+  it.each([
+    "marker verification",
+    "server output publication",
+  ])("discards a SPA build if %s outlives the compile deadline", async (blocked) => {
+    const cwd = await createProject();
+    await fs.mkdir(path.join(cwd, "src/pages"), { recursive: true });
+    await fs.writeFile(
+      path.join(cwd, "src/pages/page.tsx"),
+      "export default () => null;",
+    );
+    await fs.writeFile(path.join(cwd, "index.html"), '<div id="app"></div>');
+    const controlled = createControlledBundler();
+    const bundler = {
+      ...controlled.adapter,
+      capabilities: {
+        ...capabilities,
+        dev: { clientMiddleware: false, spaPageChanges: true },
+      },
+    };
+    const revision = await prepareDevRevision({
+      cwd,
+      bundler,
+      buildId: "spa-timeout",
+      reloadConfig: false,
+      userConfig: { routing: { mode: "spa" } },
+      dependencies: { add() {}, setRouteRoots() {} },
+      resolveRuntimeConfig: async (config) => config,
+    });
+    const session = await startDevSession({
+      ...revision,
+      cwd,
+      registerExitCleanup: () => () => {},
+      registerWatchFile() {},
+    });
+    const context = controlled.contexts[0];
+    const facts = (file: string) => ({
+      clientEntryAssets: { main: { js: [file], css: [] } },
+    });
+    const entered = Promise.withResolvers<void>();
+    const unblock = Promise.withResolvers<void>();
+    const wait = async () => {
+      entered.resolve();
+      await unblock.promise;
+    };
+    try {
+      await context.callbacks.onBuildFacts(facts("old.js"), {
+        isRebuild: false,
+      });
+      const before = context.getSpaDocument?.()?.toString();
+      expect(before).toContain("old.js");
+      const verifyMarker = blocked === "marker verification";
+      if (verifyMarker) {
+        vi.spyOn(spaPages, "hasCompiledSpaPageChange").mockImplementationOnce(
+          async () => {
+            await wait();
+            return true;
+          },
+        );
+      } else {
+        const emit = frameworkOutput.linkAndEmitBuildOutput;
+        vi.spyOn(
+          frameworkOutput,
+          "linkAndEmitBuildOutput",
+        ).mockImplementationOnce(async (options) => {
+          const output = await emit(options);
+          await wait();
+          return output;
+        });
+      }
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const refresh = session.refreshSpaPages(
+        revision,
+        {
+          marker: "next",
+          entryName: "main",
+          generatedIR: revision.generatedIR,
+        },
+        async () => {},
+      );
+      const build = context.callbacks.onBuildFacts(facts("new.js"), {
+        isRebuild: true,
+        clientOutputLocked: verifyMarker,
+      });
+      await entered.promise;
+      const finished = vi.fn();
+      void refresh.then(finished);
+      await vi.advanceTimersByTimeAsync(2_001);
+      expect(finished).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(7_999);
+      await expect(refresh).resolves.toBe(false);
+      if (!verifyMarker) unblock.resolve();
+      await expect(build).resolves.toBe("discarded");
+      unblock.resolve();
+      await expect(
+        context.callbacks.onBuildFacts(facts("late.js"), { isRebuild: true }),
+      ).resolves.toBe("discarded");
+      expect(context.getSpaDocument?.()?.toString()).toBe(before);
+      expect(
+        await fs.readFile(
+          path.join(cwd, revision.plan.output.clientDir, "index.html"),
+          "utf8",
+        ),
+      ).toBe(before);
+    } finally {
+      unblock.resolve();
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+      await session.close();
+    }
+  });
+
   it("formats server-rendered MPA Pages with their Document URLs", async () => {
     const cwd = await createProject();
     const controlled = createControlledBundler();

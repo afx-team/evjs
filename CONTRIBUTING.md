@@ -183,9 +183,11 @@ output. `ev analyze export` only reads a saved report.
 Supervisor watches framework-owned inputs and prepares candidate revisions
 without writing `.ev`. It compares a stable semantic fingerprint of config,
 graph, plan, generated IR, plugin settings, and opaque dependency content.
-Failed and semantically unchanged candidates never run setup. Only an accepted
-candidate is published and set up as a new immutable Session with fixed config,
-graph, plan, hooks, and adapter inputs; semantic no-ops keep the active Session.
+Failed and semantically unchanged candidates never run setup. The adapter's
+compiler inputs and plugin hooks belong to one Session. A compatible
+plugin-free CSR SPA can publish a new browser route table in the same Session
+after the adapter confirms the generated entry revision. Other accepted
+candidates start a new Session with their own config, graph, plan and hooks.
 
 Preparation errors keep the active Session and wait for another real input
 change instead of retrying automatically. After replacement starts, errors are

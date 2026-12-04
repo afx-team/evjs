@@ -9,10 +9,10 @@ import type {
   PluginHooks,
   PluginSetupContext,
 } from "../../../../plugin/index.js";
-import { createClientRuntime } from "../framework-runtime.js";
 import {
   CLIENT_RUNTIME_SCRIPT_ID,
   createFrameworkHtmlDocument,
+  createHtmlClientRuntime,
   markServerPageHydrationTarget,
 } from "./framework-html-document.js";
 import { type generateHtml, parseHtmlDocument } from "./html.js";
@@ -49,7 +49,7 @@ export async function compileServerDocumentShells<TBundlerCfg>(options: {
     canonicalClientDocuments,
   } = options;
   const shells = Object.create(null) as Record<string, ServerDocumentShell>;
-  const clientRuntime = createClientRuntime(output);
+  const clientRuntime = createHtmlClientRuntime(output, hooks);
 
   for (const serverDocument of plan.server.documents ?? []) {
     if (Object.hasOwn(shells, serverDocument.pageId)) {

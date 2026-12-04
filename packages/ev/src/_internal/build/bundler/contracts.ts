@@ -8,6 +8,10 @@ import type {
   ClientDevMiddleware,
   PluginHooks,
 } from "../../../plugin/index.js";
+import type {
+  ClientDevMiddlewareCertificateFactory,
+  DevClientListener,
+} from "../dev/client-middleware-server.js";
 
 export interface BundlerEmittedFiles {
   client?: readonly string[];
@@ -208,6 +212,10 @@ export interface BundlerDevContext<TBundlerCfg = unknown>
   signal: AbortSignal;
   /** Plugin middleware, already flattened in stable plugin order. */
   clientMiddlewares?: readonly ClientDevMiddleware[];
+  /** Attach the ready private HTTP upstream to the Supervisor's public listener. */
+  clientListener?: Pick<DevClientListener, "origin" | "attach">;
+  /** Last committed HTML of a framework-owned development SPA shell. */
+  getSpaDocument?: () => Buffer | undefined;
   callbacks: {
     /**
      * Called by the bundler adapter after a dev compile has fresh build facts,
@@ -219,10 +227,15 @@ export interface BundlerDevContext<TBundlerCfg = unknown>
      */
     onBuildFacts: (
       facts: BundlerBuildFacts,
-      options: { readonly isRebuild: boolean },
+      options: {
+        readonly isRebuild: boolean;
+        readonly clientOutputLocked?: boolean;
+      },
     ) => Promise<BundlerBuildFactsDisposition>;
-    /** Notify the framework that this session's server bundle is ready. */
-    onServerBundleReady: () => Promise<void>;
+    /** A known CommonJS runtime can load directly. Other entries use Node's module loader. */
+    onServerBundleReady: (format?: "commonjs") => Promise<void>;
+    /** Report why an initial server bundle cannot yet serve requests. */
+    onServerBundleUnavailable?: (diagnostic: string) => void;
   };
 }
 
@@ -247,6 +260,8 @@ export interface BundlerCapabilities {
   dev?: {
     /** Mount Node middleware before the adapter's client HTML fallback. */
     clientMiddleware: boolean;
+    /** Client-only SPA route edits keep compiler inputs and proxies equivalent. */
+    spaPageChanges?: boolean;
   };
 }
 
@@ -268,6 +283,10 @@ export interface BundlerAdapter<TBundlerCfg = unknown> {
   readonly name: string;
   /** Stable framework capabilities used for plan preflight. */
   readonly capabilities: BundlerCapabilities;
+  /** Opt into a Supervisor-owned listener that survives semantic Session replacement. */
+  readonly devClientListener?: {
+    createSelfSignedCertificate?: ClientDevMiddlewareCertificateFactory;
+  };
 
   /**
    * Run a production build.

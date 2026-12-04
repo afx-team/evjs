@@ -54,6 +54,7 @@ describe("Utoopack dev worker client", () => {
   it.each([
     "server",
     "client",
+    "project",
   ] as const)("acknowledges %s builds only after host publication and returns failures", async (target) => {
     let release!: () => void;
     const publishing = new Promise<void>((resolve) => {
@@ -69,9 +70,7 @@ describe("Utoopack dev worker client", () => {
         ...createOptions((requestPath) => requestPath, {
           TEST_BUILD_TARGET: target,
         }),
-        ...(target === "client"
-          ? { onClientBuild: onBuild }
-          : { onServerBuild: onBuild }),
+        onBuild,
         onServerError,
       },
       fixtureUrl,
@@ -81,10 +80,15 @@ describe("Utoopack dev worker client", () => {
       await vi.waitFor(() => expect(onBuild).toHaveBeenCalledOnce());
       await new Promise((resolve) => setTimeout(resolve, 25));
       expect(onBuild).toHaveBeenCalledOnce();
-      if (target === "client") {
+      if (target === "project") {
         expect(onBuild).toHaveBeenLastCalledWith({
-          clientPaths: ["main-1.js"],
-          isRebuild: false,
+          kind: "project",
+          changedTargets: ["client", "server"],
+        });
+      } else if (target === "client") {
+        expect(onBuild).toHaveBeenLastCalledWith({
+          kind: "client",
+          context: { clientPaths: ["main-1.js"], isRebuild: false },
         });
       }
       release();
@@ -96,8 +100,8 @@ describe("Utoopack dev worker client", () => {
       expect(onBuild).toHaveBeenCalledTimes(2);
       if (target === "client") {
         expect(onBuild).toHaveBeenLastCalledWith({
-          clientPaths: ["main-2.js"],
-          isRebuild: true,
+          kind: "client",
+          context: { clientPaths: ["main-2.js"], isRebuild: true },
         });
       }
     } finally {

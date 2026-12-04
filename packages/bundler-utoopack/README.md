@@ -5,7 +5,7 @@ The default utoopack (`@utoo/pack`) bundler adapter for the evjs framework.
 This package exports `utoopackAdapter`, which implements the `BundlerAdapter`
 interface for `ev build` and `ev dev`.
 
-The adapter requires `@utoo/pack` 1.6.6 or newer. Plugin-contributed browser
+The adapter requires `@utoo/pack@^1.6.13`. Plugin-contributed browser
 module references also check the loaded native binding's capability at runtime.
 
 The adapter integrates with Utoopack's programmatic API, compiles the concrete
@@ -16,17 +16,19 @@ PPR fail during framework preflight.
 
 ## Development Native Ownership
 
-Utoopack development uses one long-lived native-owner Worker for the complete
-`ev dev` command. Ownership is intentionally split by lifetime:
+With Pack 1.6.13 and its matching native binding, the framework host owns
+the Projects and loader scheduler. Build publications and function-valued
+proxy rewrites run directly, with ordinary promises providing backpressure.
+Pack runtimes without embedded Session support run in one long-lived Worker
+and use acknowledged messages for publication and proxy callbacks.
 
-| Lifetime | Owner | Responsibility |
-| --- | --- | --- |
-| `ev dev` process | Framework host | Session protocol, function-valued proxy rewrites, and framework supervision. It does not load Utoopack's native binding. |
-| `ev dev` process | Native-owner Worker | Utoopack's native binding, process-global loader scheduler, loader-worker pool, and every sequential native Project. |
-| Immutable Session | Native-owner Worker | One Project, development server, subscriptions, and persistent-cache lock. These close completely before the next Session starts. |
+Pack runtimes advertising `devServerBuildPublicationVersion: 1` serve and
+publish a healthy full-stack Session from one Project. Older versions use
+separate Projects. A first compilation diagnostic also uses the separate
+Projects so working pages can load while a server error is corrected.
 
-Session replacement runs Utoopack's own graceful cleanup inside the owner and
-converts its successful process exit into a Session boundary. The Worker then
+Session replacement awaits the embedded dev server's close handle and the
+server Project's shutdown inside the owner. On older releases the Worker then
 remains idle for the next immutable Session. Owner startup failures, loader
 scheduler failures, unexpected exits, and shutdown timeouts are fail-stop; the
 host never creates a second native owner in the same process. Startup also

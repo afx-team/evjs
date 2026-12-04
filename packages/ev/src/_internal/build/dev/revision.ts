@@ -48,6 +48,7 @@ export type DevDependencyKind = "opaque" | "semantic" | "topology";
 
 export interface DevDependencyCollector {
   add(file: string, kind: DevDependencyKind): void;
+  setRouteRoots(roots: readonly string[]): void;
 }
 
 export interface PrepareDevRevisionOptions<TBundlerCfg> {
@@ -85,13 +86,25 @@ export interface PreparedDevRevision<TBundlerCfg> {
   readonly generatedIR: GeneratedIRImage;
   readonly graph: CoreGraph;
   readonly opaqueDependencies: readonly string[];
+  readonly opaqueFingerprint: string;
   readonly plan: BuildPlan;
   readonly pluginStates: ReadonlyMap<string, unknown>;
   readonly requestedPorts: {
     readonly client: number;
     readonly server: number;
   };
+  readonly routeDirectories: ReadonlySet<string>;
   readonly semanticFingerprint: string;
+}
+
+export function resolveDevRouteRoots(
+  cwd: string,
+  pageRoot: string = CANONICAL_PAGE_ROUTE_ROOT,
+): [string, string] {
+  return [
+    path.resolve(cwd, pageRoot),
+    path.resolve(cwd, CANONICAL_SERVER_ROUTE_ROOT),
+  ];
 }
 
 /**
@@ -144,19 +157,26 @@ export async function prepareDevRevision<TBundlerCfg>(
     server: baseConfig.server.dev.port,
   };
 
-  const pageRoot = baseConfig.application
-    ? path.resolve(options.cwd, baseConfig.application.pageRoot)
-    : path.resolve(options.cwd, CANONICAL_PAGE_ROUTE_ROOT);
-  const serverRoot = path.resolve(options.cwd, CANONICAL_SERVER_ROUTE_ROOT);
+  const routeRoots = resolveDevRouteRoots(
+    options.cwd,
+    baseConfig.application?.pageRoot,
+  );
+  options.dependencies.setRouteRoots(routeRoots);
+  const [pageRoot, serverRoot] = routeRoots;
   addDependency(pageRoot, "topology");
   addDependency(serverRoot, "topology");
+  const routeDirectories = new Set<string>();
+  const beforeDirectoryRead = (file: string) => {
+    routeDirectories.add(file);
+    addDependency(file, "topology");
+  };
 
   const shouldDiscoverPages =
     Boolean(baseConfig.application) ||
     (baseConfig.conventions !== false && configured?.routing !== undefined);
   if (shouldDiscoverPages) {
     const state = await collectRouteDirectoryWatchState(options.cwd, pageRoot, {
-      beforeDirectoryRead: (file) => addDependency(file, "topology"),
+      beforeDirectoryRead,
     });
     for (const dependency of state.dependencies) {
       addDependency(dependency, "topology");
@@ -166,7 +186,7 @@ export async function prepareDevRevision<TBundlerCfg>(
     const state = await collectRouteDirectoryWatchState(
       options.cwd,
       serverRoot,
-      { beforeDirectoryRead: (file) => addDependency(file, "topology") },
+      { beforeDirectoryRead },
     );
     for (const dependency of state.dependencies) {
       addDependency(dependency, "topology");
@@ -263,13 +283,20 @@ export async function prepareDevRevision<TBundlerCfg>(
     .filter(([, kind]) => kind === "opaque")
     .map(([file]) => file)
     .sort();
+  const opaqueFingerprint = createHash("sha256")
+    .update(
+      JSON.stringify(
+        opaqueDependencies.map((file) => [file, readWatchInputSnapshot(file)]),
+      ),
+    )
+    .digest("hex");
   const semanticFingerprint = createDevSemanticFingerprint({
     applicationPluginSettings,
     bundlerName: bundler.name,
     config,
     generatedIR: materialized.generatedIR,
     graph: materialized.analysis.graph,
-    opaqueDependencies,
+    opaqueFingerprint,
     plan: materialized.plan,
   });
 
@@ -282,9 +309,11 @@ export async function prepareDevRevision<TBundlerCfg>(
     generatedIR: materialized.generatedIR,
     graph: materialized.analysis.graph,
     opaqueDependencies,
+    opaqueFingerprint,
     plan: materialized.plan,
     pluginStates: materialized.pluginStates,
     requestedPorts,
+    routeDirectories,
     semanticFingerprint,
   };
 }
@@ -309,13 +338,9 @@ function createDevSemanticFingerprint<TBundlerCfg>(options: {
   config: ResolvedFrameworkConfig<TBundlerCfg>;
   generatedIR: GeneratedIRImage;
   graph: CoreGraph;
-  opaqueDependencies: readonly string[];
+  opaqueFingerprint: string;
   plan: BuildPlan;
 }): string {
-  const opaqueDependencyHashes = options.opaqueDependencies.map((file) => [
-    file,
-    readWatchInputSnapshot(file),
-  ]);
   const configProjection = {
     ...options.config,
     bundler: options.bundlerName,
@@ -337,7 +362,7 @@ function createDevSemanticFingerprint<TBundlerCfg>(options: {
     config: configProjection,
     generatedIR: imageProjection,
     graph: options.graph,
-    opaqueDependencies: opaqueDependencyHashes,
+    opaqueFingerprint: options.opaqueFingerprint,
     plan: planProjection,
   });
   return createHash("sha256").update(serialized).digest("hex");

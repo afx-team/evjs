@@ -194,6 +194,7 @@ export default defineConfig({
 
 - SPA 支持动态段、通配路径、布局、边界和客户端导航；可选的
   `routing.basepath` 会为部署后的浏览器路径统一添加前缀，不改变页面树或源码路由路径。
+  如需按需加载符合条件的 Page，可启用 [`routing.lazyRoutes`](./config#路由)。
 - MPA 只使用静态页面路径，并为每个页面创建独立 HTML 文档；布局仍会组合到页面外层。
 
 编写方式见[页面与路由](./client-routes)，交付选择见[渲染](./rendering)。

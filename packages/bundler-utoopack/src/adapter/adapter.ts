@@ -35,10 +35,8 @@ import type { BuildPlan } from "@evjs/shared/manifest";
 import { getLogger } from "@logtape/logtape";
 import type { ConfigComplete } from "@utoo/pack";
 import { markUtoopackProcessForBuild } from "./development/dev-process-mode.js";
-import {
-  startUtoopackDevWorker,
-  type UtoopackDevWorkerHandle,
-} from "./development/dev-worker-client.js";
+import { startUtoopackDevSession } from "./development/dev-session.js";
+import type { UtoopackDevSessionHandle } from "./development/dev-worker-client.js";
 import { runUtoopackBuild } from "./execution/utoopack.js";
 import { UtoopackManifestGenerator } from "./output/manifest-generator.js";
 import { assertSafeUtoopackCleanOutput } from "./output/output-paths.js";
@@ -102,6 +100,9 @@ function requireUtoopack(): UtoopackRuntime {
 
 export const utoopackAdapter: BundlerAdapter<ConfigComplete> = {
   name: "utoopack",
+  devClientListener: {
+    createSelfSignedCertificate: createUtoopackSelfSignedCertificate,
+  },
   capabilities: {
     build: {
       server: true,
@@ -110,6 +111,7 @@ export const utoopackAdapter: BundlerAdapter<ConfigComplete> = {
     },
     dev: {
       clientMiddleware: true,
+      spaPageChanges: true,
     },
   },
   async build(
@@ -166,9 +168,11 @@ async function startUtoopackDev(
 ): Promise<UtoopackDevController> {
   const { addWatchFile, callbacks, config, cwd, hooks, plan, signal } = ctx;
   throwIfUtoopackDevAborted(signal);
-  const { createUtoopackConfig, getSpaHistoryFallbackRuleIndex } = await import(
-    "./config/create-config.js"
-  );
+  const {
+    createSpaDocumentMatcher,
+    createUtoopackConfig,
+    getSpaHistoryFallbackRuleIndex,
+  } = await import("./config/create-config.js");
   throwIfUtoopackDevAborted(signal);
   const utoopackConfig = await createUtoopackConfig(
     config,
@@ -186,9 +190,37 @@ async function startUtoopackDev(
   );
   const clientMiddlewares = devPageRenderMiddleware
     ? [devPageRenderMiddleware, ...userClientMiddlewares]
-    : userClientMiddlewares;
-  const middlewareEnabled = clientMiddlewares.length > 0;
-  const internalPort = middlewareEnabled
+    : [...userClientMiddlewares];
+  const getDocument = ctx.getSpaDocument;
+  if (
+    getDocument &&
+    getSpaHistoryFallbackRuleIndex(utoopackConfig) !== undefined
+  ) {
+    const matches = createSpaDocumentMatcher(plan);
+    clientMiddlewares.push(async (request, response, next) => {
+      const pathname = getDevRequestPathname(request.url);
+      const document = getDocument();
+      if (
+        !document ||
+        !pathname ||
+        !matches(pathname) ||
+        request.headers.range ||
+        (request.method !== "GET" && request.method !== "HEAD")
+      )
+        return next();
+      // A native static response can stat the previous HTML, then stream its
+      // replacement. The committed buffer supplies both the length and body.
+      response.writeHead(200, {
+        "cache-control": "no-store",
+        "content-length": document.length,
+        "content-type": "text/html; charset=utf-8",
+      });
+      response.end(request.method === "HEAD" ? undefined : document);
+    });
+  }
+  const usePublicListener =
+    Boolean(ctx.clientListener) || clientMiddlewares.length > 0;
+  const internalPort = usePublicListener
     ? await reserveClientDevMiddlewareUpstreamPort()
     : config.dev.port;
 
@@ -197,14 +229,18 @@ async function startUtoopackDev(
   await assertSafeUtoopackCleanOutput(cwd, utoopackConfig, outputPaths);
   throwIfUtoopackDevAborted(signal);
 
-  const worker = startUtoopackDevWorker({
+  const session = startUtoopackDevSession({
     cwd,
     config: utoopackConfig,
-    async onClientBuild({ isRebuild }) {
-      await controller.processClientBuild(isRebuild);
-    },
-    async onServerBuild() {
-      await controller.processServerBuild();
+    onBuild(publication) {
+      switch (publication.kind) {
+        case "client":
+          return controller.processClientBuild(publication.context.isRebuild);
+        case "server":
+          return controller.processServerBuild(publication.diagnostic);
+        case "project":
+          return controller.processProjectBuild(publication.changedTargets);
+      }
     },
     onServerError(error) {
       logger.error`Failed to process Utoopack server rebuild: ${error}`;
@@ -212,17 +248,18 @@ async function startUtoopackDev(
     spaHistoryFallbackRuleIndex: getSpaHistoryFallbackRuleIndex(utoopackConfig),
     server: {
       port: internalPort,
-      https: middlewareEnabled ? false : config.dev.https !== false,
-      hostname: "0.0.0.0",
+      https: usePublicListener ? false : config.dev.https !== false,
+      hostname: usePublicListener ? "127.0.0.1" : "0.0.0.0",
       logServerInfo: false,
     },
   });
   const controller = new UtoopackDevController({
     cwd,
     plan,
-    worker,
+    session,
     onBuildFacts: callbacks.onBuildFacts,
     onServerBundleReady: callbacks.onServerBundleReady,
+    onServerBundleUnavailable: callbacks.onServerBundleUnavailable,
   });
   if (signal.aborted) {
     void controller
@@ -248,11 +285,25 @@ async function startUtoopackDev(
 
   try {
     const ready = await Promise.race([
-      worker.ready,
-      worker.failure,
+      session.ready,
+      session.failure,
       waitForAbort(signal),
     ]);
-    if (middlewareEnabled) {
+    const target = {
+      signal,
+      middlewares: clientMiddlewares,
+      upstream: {
+        hostname: ready.hostname === "0.0.0.0" ? "127.0.0.1" : ready.hostname,
+        port: ready.port,
+      },
+    };
+    if (ctx.clientListener) {
+      const detach = ctx.clientListener.attach(target);
+      await controller.attachClientMiddlewareServer({
+        close: async () => detach(),
+      });
+      controller.setOrigin(ctx.clientListener.origin);
+    } else if (usePublicListener) {
       const tls = await resolveClientDevMiddlewareTlsCredentials(
         cwd,
         config.dev.https,
@@ -261,12 +312,7 @@ async function startUtoopackDev(
       const middlewareServer = await startClientDevMiddlewareServer({
         tls,
         port: config.dev.port,
-        signal,
-        middlewares: clientMiddlewares,
-        upstream: {
-          hostname: ready.hostname === "0.0.0.0" ? "127.0.0.1" : ready.hostname,
-          port: ready.port,
-        },
+        ...target,
       });
       await controller.attachClientMiddlewareServer(middlewareServer);
       controller.setOrigin(middlewareServer.origin);
@@ -283,7 +329,7 @@ async function startUtoopackDev(
       logger.warn`Reserved client port ${internalPort} became unavailable during startup; Utoopack is listening on ${ready.port}.${fallbackStatus}`;
     }
 
-    worker.throwIfFailed();
+    session.throwIfFailed();
     return controller;
   } catch (error) {
     try {
@@ -369,7 +415,10 @@ function formatDevServerOrigin(
 class UtoopackDevController implements BundlerDevController {
   origin = "";
   readonly done: Promise<void>;
-  private clientMiddlewareServer: ClientDevMiddlewareServerHandle | undefined;
+  private clientMiddlewareServer?: Pick<
+    ClientDevMiddlewareServerHandle,
+    "close"
+  >;
   private devWorkQueue: Promise<void> = Promise.resolve();
   private hasEmittedDevArtifacts = false;
   private acceptedFacts: BundlerBuildFacts | undefined;
@@ -385,16 +434,17 @@ class UtoopackDevController implements BundlerDevController {
     private readonly options: {
       cwd: string;
       plan: BuildPlan;
-      worker: UtoopackDevWorkerHandle;
+      session: UtoopackDevSessionHandle;
       onBuildFacts: BundlerDevContext<ConfigComplete>["callbacks"]["onBuildFacts"];
       onServerBundleReady: BundlerDevContext<ConfigComplete>["callbacks"]["onServerBundleReady"];
+      onServerBundleUnavailable?: BundlerDevContext<ConfigComplete>["callbacks"]["onServerBundleUnavailable"];
     },
   ) {
     this.clientFactsReady = Promise.race([
       new Promise<void>((resolve) => {
         this.resolveClientFactsReady = resolve;
       }),
-      options.worker.failure,
+      options.session.failure,
       waitForAbort(this.closingController.signal),
     ]);
     void this.clientFactsReady.catch(() => {});
@@ -405,7 +455,7 @@ class UtoopackDevController implements BundlerDevController {
       this.rejectClientMiddlewareFailure = reject;
     });
     void clientMiddlewareFailure.catch(() => {});
-    this.done = Promise.race([options.worker.done, clientMiddlewareFailure]);
+    this.done = Promise.race([options.session.done, clientMiddlewareFailure]);
     void this.done.catch(() => {});
   }
 
@@ -414,7 +464,8 @@ class UtoopackDevController implements BundlerDevController {
   }
 
   async attachClientMiddlewareServer(
-    server: ClientDevMiddlewareServerHandle,
+    server: Pick<ClientDevMiddlewareServerHandle, "close"> &
+      Partial<Pick<ClientDevMiddlewareServerHandle, "failure">>,
   ): Promise<void> {
     if (this.clientMiddlewareServer) {
       await server.close();
@@ -429,7 +480,7 @@ class UtoopackDevController implements BundlerDevController {
       );
     }
     this.clientMiddlewareServer = server;
-    void server.failure.catch(this.rejectClientMiddlewareFailure);
+    void server.failure?.catch(this.rejectClientMiddlewareFailure);
   }
 
   async close(): Promise<void> {
@@ -443,7 +494,7 @@ class UtoopackDevController implements BundlerDevController {
         errors.push(error);
       }
       try {
-        await this.options.worker.close();
+        await this.options.session.close();
       } catch (error) {
         errors.push(error);
       }
@@ -460,7 +511,32 @@ class UtoopackDevController implements BundlerDevController {
     return this.closePromise;
   }
 
-  processServerBuild(): Promise<void> {
+  processProjectBuild(targets: ("client" | "server")[]): Promise<void> {
+    return this.enqueueDevWork(async () => {
+      if (this.closed) return;
+      const stats = new UtoopackManifestGenerator(
+        this.options.cwd,
+        this.options.plan,
+      );
+      if (!this.acceptedFacts || targets.includes("client")) {
+        this.clientFacts = await stats.collectBuildFacts({
+          environment: "client",
+        });
+      }
+      const refreshServer = !this.acceptedFacts || targets.includes("server");
+      const serverFacts = refreshServer
+        ? await stats.collectBuildFacts({ environment: "server" })
+        : this.acceptedFacts;
+      // Explicit native writes can regenerate HTML even when neither side changed.
+      await this.publishBuildFacts(
+        this.combineFacts(serverFacts),
+        refreshServer,
+        true,
+      );
+    });
+  }
+
+  processServerBuild(diagnostic?: string): Promise<void> {
     if (this.closed) return Promise.resolve();
     return this.enqueueDevWork(async () => {
       await this.clientFactsReady;
@@ -469,7 +545,13 @@ class UtoopackDevController implements BundlerDevController {
         this.options.cwd,
         this.options.plan,
       ).collectBuildFacts({ environment: "server" });
-      await this.publishBuildFacts(this.combineFacts(serverFacts), true);
+      const disposition = await this.publishBuildFacts(
+        this.combineFacts(serverFacts),
+        diagnostic === undefined,
+      );
+      if (diagnostic && disposition === "published" && !this.closed) {
+        this.options.onServerBundleUnavailable?.(diagnostic);
+      }
     });
   }
 
@@ -490,6 +572,7 @@ class UtoopackDevController implements BundlerDevController {
       await this.publishBuildFacts(
         this.combineFacts(this.acceptedFacts),
         false,
+        true,
       );
     });
   }
@@ -510,10 +593,12 @@ class UtoopackDevController implements BundlerDevController {
   private async publishBuildFacts(
     facts: BundlerBuildFacts,
     notifyServerReady: boolean,
+    clientOutputLocked = false,
   ): Promise<BundlerBuildFactsDisposition> {
     if (this.closed) return "discarded";
     const disposition = await this.options.onBuildFacts(facts, {
       isRebuild: this.hasEmittedDevArtifacts,
+      ...(clientOutputLocked ? { clientOutputLocked: true } : {}),
     });
     if (disposition === "published") {
       this.hasEmittedDevArtifacts = true;
@@ -522,7 +607,7 @@ class UtoopackDevController implements BundlerDevController {
         hasRuntimeServerEntry(this.options.plan) &&
         !this.closed
       ) {
-        await this.options.onServerBundleReady();
+        await this.options.onServerBundleReady("commonjs");
       }
       this.acceptedFacts = facts;
     }

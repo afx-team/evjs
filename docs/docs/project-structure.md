@@ -213,6 +213,7 @@ export default defineConfig({
 - SPA supports dynamic segments, catch-alls, layouts, boundaries, and
   client-side navigation. An optional `routing.basepath` prefixes deployed
   browser paths without changing the Page tree or authored route paths.
+  To load eligible Pages on demand, enable [`routing.lazyRoutes`](./config#routing).
 - MPA uses static page paths only and creates an independent HTML document for
   each page. Layouts still compose around pages.
 

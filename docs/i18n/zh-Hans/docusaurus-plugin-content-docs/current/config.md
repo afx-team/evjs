@@ -48,11 +48,14 @@ export default defineConfig({
 | --- | --- | --- |
 | `mode` | `"spa" \| "mpa"` | 必填的导航/文档模型 |
 | `basepath` | `string` | 可选的 SPA 专属浏览器路由前缀 |
+| `lazyRoutes` | `boolean` | 仅 SPA 支持。默认为 `false`，Page 模块随应用一起加载。设为 `true` 后，开发和生产构建都会按需加载符合条件的 Page。 |
 | `html` | `string` | 共享 HTML 模板，默认 `./index.html` |
 | `mount` | `string` | React 挂载选择器，默认 `#app` |
 
 页面根目录固定为 `src/pages`。SPA 与 MPA 读取相同页面文件，能力差异见[页面与路由](./client-routes)。
 `basepath` 只能用于 SPA。页面文件、类型化路由路径和导航目标仍使用应用内相对路径，浏览器、开发服务器、SSR 与部署路径会统一添加此前缀。SPA 挂载在域名根路径时省略该字段。其值必须是 `/next` 这类绝对、非根级的静态路径。
+
+启用 `lazyRoutes: true` 后，路由匹配、布局和同目录的错误与未找到边界在启动时即可使用。导出 `validateSearch` 或 `pendingComponent` 的 Page 会预先加载，以便参与首次匹配。使用 `export *` 等无法静态确定导出名称的 Page 也会预先加载。拆分的 Page 在导航时加载模块，再调用对应的 `beforeLoad` 和 `loader`。
 
 ## 页面配置
 

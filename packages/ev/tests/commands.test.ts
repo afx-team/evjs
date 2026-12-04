@@ -3003,8 +3003,9 @@ describe("prepareFrameworkBuild", () => {
       serverEntry.match(/import \* as serverFunctionModule\d+ from/g),
     ).toHaveLength(2);
     expect(serverEntry).toContain(
-      "createApp({ middlewares, routes, serverFunctions,",
+      "createGeneratedApp({ middlewares, serverFunctions }, routes);",
     );
+    expect(serverEntry).not.toContain("@evjs/ev/_internal/server/react");
     expect(serverEntry).not.toContain("registerServerReference");
     await prepared.dispose();
   });
@@ -3601,6 +3602,41 @@ describe("prepareFrameworkBuild", () => {
     );
   });
 
+  it.each([
+    { config: { render: "ssg" }, needsRenderer: false },
+    { config: { render: "ssr" }, needsRenderer: true },
+    {
+      config: { render: "ssr", hydrate: "none", rsc: true },
+      needsRenderer: true,
+    },
+  ])("selects request-time rendering for API routes with Page config $config", async ({
+    config,
+    needsRenderer,
+  }) => {
+    const cwd = await createSpaProject();
+    await writeFile(
+      path.join(cwd, "src/pages/page.config.ts"),
+      `export default ${JSON.stringify(config)};`,
+    );
+    await writeFile(
+      path.join(cwd, "src/apis/health/api.ts"),
+      'export const GET = () => new Response("ok");',
+    );
+    const prepared = await prepareFrameworkBuild(
+      { routing: { mode: "mpa" } },
+      { cwd },
+    );
+    await prepared.dispose();
+    const source = await fs.promises.readFile(
+      path.join(cwd, ".ev/entries/server.ts"),
+      "utf-8",
+    );
+    expect(source.includes("@evjs/ev/_internal/server/react")).toBe(
+      needsRenderer,
+    );
+    expect(source.includes("createReactFrameworkServer()")).toBe(needsRenderer);
+  });
+
   it("adds server.request.middleware contributions to the generated server entry", async () => {
     const cwd = await createProject();
     await writeFile(
@@ -3677,12 +3713,8 @@ describe("prepareFrameworkBuild", () => {
       "const middlewares = [...contributedMiddleware0Chain];",
     );
     expect(serverEntry).toContain(
-      ["const routeDefinition0 = {", "  GET: routeModule0.GET,", "};"].join(
-        "\n",
-      ),
+      '{ path: "/hello", allow: "GET, OPTIONS, HEAD", methods: { GET: routeModule0.GET } }',
     );
-    expect(serverEntry).not.toContain("routeDefinition0.GET =");
-    expect(serverEntry).toContain('createRoute("/hello", routeDefinition0)');
 
     await prepared.dispose();
   });
@@ -6392,6 +6424,11 @@ describe("build", () => {
       "metadata:react-component-page,react-component-page",
       "html:index:./index.html,about:./src/pages/about/index.html",
     ]);
+    const html = await fs.promises.readFile(
+      path.join(cwd, "dist/client/index.html"),
+      "utf-8",
+    );
+    expect(html).toContain('data-evjs-page-module="page-client-index.js"');
     expect(fs.existsSync(path.join(cwd, ".evjs"))).toBe(false);
     expect(fs.existsSync(path.join(cwd, "src/route-types.d.ts"))).toBe(false);
   });

@@ -48,6 +48,10 @@ describe("SPA routing.lazyRoutes", () => {
       routing: { mode: "spa", lazyRoutes: true },
     });
     expect(spaLazy.routing?.lazyRoutes).toBe(true);
+    expect(
+      resolveConfig({ routing: { mode: "spa", lazyRoutes: false } }).routing
+        ?.lazyRoutes,
+    ).toBe(spaDefault.routing?.lazyRoutes);
 
     expect(() =>
       resolveConfig({ routing: { mode: "mpa", lazyRoutes: true } }),
@@ -125,7 +129,7 @@ describe("SPA routing.lazyRoutes", () => {
     );
   });
 
-  it("preserves static eager imports when lazyRoutes is omitted or false", () => {
+  it("preserves static imports for an older BuildPlan without lazy metadata", () => {
     const source = createPagesAppEntryMainSource(
       {
         type: "pages-app",
@@ -184,7 +188,47 @@ describe("SPA routing.lazyRoutes", () => {
     );
   });
 
-  it("keeps SPA pages exporting validateSearch, pendingComponent, or wildcard re-exports eager while code-splitting other pages", async () => {
+  it.each([
+    undefined,
+    false,
+    true,
+  ])("splits large SPA pages only with an explicit opt-in (lazyRoutes=%s)", async (lazyRoutes) => {
+    const cwd = await createTempSpaProject({
+      "src/pages/page.tsx": "export default function Home() { return null; }",
+      "src/pages/feature/page.tsx": `export default function Feature() { return "${"x".repeat(40 * 1024)}"; }`,
+    });
+    for (const mode of ["development", "production"] as const) {
+      const prepared = await prepareFrameworkBuild(
+        {
+          routing: {
+            mode: "spa",
+            ...(lazyRoutes === undefined ? {} : { lazyRoutes }),
+          },
+        },
+        { cwd, mode },
+      );
+      try {
+        const source = await fs.readFile(
+          path.join(cwd, ".ev/entries/main.ts"),
+          "utf8",
+        );
+        if (lazyRoutes) {
+          expect(source).toContain(
+            'lazyModule: () => import("../../src/pages/feature/page")',
+          );
+        } else {
+          expect(source).toMatch(
+            /import \* as routeModule\d+ from "\.\.\/\.\.\/src\/pages\/feature\/page";/,
+          );
+          expect(source).not.toContain("lazyModule:");
+        }
+      } finally {
+        await prepared.dispose();
+      }
+    }
+  });
+
+  it("keeps synchronous and unknown route exports eager when all eligible pages are split", async () => {
     const cwd = await createTempSpaProject({
       "src/pages/page.tsx":
         "export default function HomePage() { return null; }",
@@ -202,6 +246,10 @@ describe("SPA routing.lazyRoutes", () => {
       "src/pages/loading/page.tsx": `
         export function pendingComponent() { return null; }
         export default function LoadingPage() { return null; }
+      `,
+      "src/pages/destructured/page.tsx": `
+        export const { validateSearch } = { validateSearch: (search: unknown) => search };
+        export default function SettingsPage() { return null; }
       `,
       "src/pages/reexport/impl.tsx": `
         export function validateSearch(search: Record<string, unknown>) {
@@ -255,6 +303,9 @@ describe("SPA routing.lazyRoutes", () => {
       );
       expect(entrySource).not.toContain(
         'lazyModule: () => import("../../src/pages/reexport/page")',
+      );
+      expect(entrySource).toMatch(
+        /import \* as routeModule\d+ from "\.\.\/\.\.\/src\/pages\/destructured\/page";/,
       );
     } finally {
       await prepared.dispose();

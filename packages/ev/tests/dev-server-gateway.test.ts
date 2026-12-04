@@ -1,7 +1,9 @@
 import { once } from "node:events";
 import http from "node:http";
 import https from "node:https";
+import net from "node:net";
 import type { Duplex } from "node:stream";
+import { text } from "node:stream/consumers";
 import { serve } from "@evjs/server/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { startDevServerGateway } from "../src/_internal/build/dev/server-gateway.js";
@@ -22,6 +24,7 @@ async function setup(
     signal: abort.signal,
     ...options,
   });
+  await gateway.releaseUpstreamPort();
   const child = serve(
     { fetch },
     {
@@ -42,6 +45,98 @@ async function setup(
 const delay = () => new Promise((resolve) => setTimeout(resolve, 30));
 
 describe("development API server gateway", () => {
+  it.each([
+    "handoff",
+    "close",
+    "abort",
+  ] as const)("reserves the API child's loopback port until %s", async (action) => {
+    const abort = new AbortController();
+    const gateway = await startDevServerGateway({
+      cwd: process.cwd(),
+      port: 0,
+      https: false,
+      signal: abort.signal,
+    });
+    const upstream = net.createServer();
+    cleanups.push(async () => {
+      await gateway.close();
+      if (upstream.listening) {
+        upstream.close();
+        await once(upstream, "close");
+      }
+    });
+    const bind = async () => {
+      upstream.listen(gateway.upstreamPort, "127.0.0.1");
+      await once(upstream, "listening");
+    };
+
+    await expect(bind()).rejects.toMatchObject({ code: "EADDRINUSE" });
+    if (action === "abort") {
+      abort.abort();
+      await vi.waitFor(bind);
+    } else {
+      if (action === "handoff") await gateway.releaseUpstreamPort();
+      else await gateway.close();
+      await bind();
+    }
+  });
+
+  it("keeps new requests held until a runtime update releases them", async () => {
+    let runtime = "before";
+    const { gateway } = await setup(() => new Response(runtime));
+    gateway.resume();
+    const obsoleteRelease = gateway.holdRequests();
+    await gateway.suspend();
+    gateway.resume();
+    const release = gateway.holdRequests();
+    const response = fetch(gateway.origin).then((result) => result.text());
+    obsoleteRelease();
+    gateway.resume();
+    await delay();
+    runtime = "after";
+    release();
+    await expect(response).resolves.toBe("after");
+  });
+
+  it("returns a diagnostic 503 for held and new requests until the route update succeeds", async () => {
+    const handled = vi.fn(() => new Response("updated"));
+    const { gateway } = await setup(handled);
+    gateway.resume();
+    let release: () => void;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      release = gateway.holdRequests();
+      const write = http.request(gateway.origin, {
+        method: "POST",
+        headers: { expect: "100-continue" },
+      });
+      const arrived = once(write, "continue");
+      const reply = once(write, "response");
+      write.end("queued");
+      // The gateway has parsed the request and queued it before the deadline.
+      await arrived;
+      vi.advanceTimersByTime(10_000);
+      const [failed] = await reply;
+      expect(failed.statusCode).toBe(503);
+      await expect(text(failed)).resolves.toContain(
+        "SPA route update timed out",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+    gateway.resume();
+    const subsequent = await fetch(gateway.origin);
+    expect(subsequent.status).toBe(503);
+    await expect(subsequent.text()).resolves.toContain(
+      "SPA route update timed out",
+    );
+    expect(handled).not.toHaveBeenCalled();
+    release();
+    const recovered = await fetch(gateway.origin);
+    await expect(recovered.text()).resolves.toBe("updated");
+    expect(handled).toHaveBeenCalledOnce();
+  });
+
   it("drains a response that completes during the grace period", async () => {
     let release: (() => void) | undefined;
     const { gateway } = await setup(
@@ -123,6 +218,8 @@ describe("development API server gateway", () => {
       async (request: Request) => new Response(await request.text()),
     );
     const { gateway } = await setup(handled);
+    gateway.resume();
+    const release = gateway.holdRequests();
     const waiting = fetch(gateway.origin, {
       method: "POST",
       body: "failed write",
@@ -130,6 +227,7 @@ describe("development API server gateway", () => {
     await delay();
     expect(handled).not.toHaveBeenCalled();
     gateway.fail(new Error("bootstrap failed"));
+    release();
     const failed = await waiting;
     expect(failed.status).toBe(503);
     await expect(failed.text()).resolves.toContain("bootstrap failed");
@@ -225,6 +323,7 @@ describe("development API server gateway", () => {
     upstream.on("connection", () => {
       connectionCount += 1;
     });
+    await gateway.releaseUpstreamPort();
     await new Promise<void>((resolve) =>
       upstream.listen(gateway.upstreamPort, "127.0.0.1", () => resolve()),
     );
@@ -262,6 +361,7 @@ describe("development API server gateway", () => {
     const upstream = http.createServer((_req, res) => {
       res.writeHead(426).end("upgrade required");
     });
+    let releaseHold: (() => void) | undefined;
     upstream.on("upgrade", (req, socket: Duplex, head: Buffer) => {
       upstreamSockets.add(socket);
       socket.once("close", () => upstreamSockets.delete(socket));
@@ -273,6 +373,8 @@ describe("development API server gateway", () => {
         );
         return;
       }
+      // The gateway has forwarded this handshake when the route update starts.
+      releaseHold = gateway.holdRequests();
       socket.write(
         "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nX-Echo-Path: " +
           (req.url ?? "/") +
@@ -283,6 +385,7 @@ describe("development API server gateway", () => {
         socket.write(`echo:${chunk.toString("utf-8")}`);
       });
     });
+    await gateway.releaseUpstreamPort();
     await new Promise<void>((resolve) =>
       upstream.listen(gateway.upstreamPort, "127.0.0.1", () => resolve()),
     );
@@ -335,6 +438,7 @@ describe("development API server gateway", () => {
       socket.write("ping");
     });
     expect(reply).toBe("echo:ping");
+    releaseHold?.();
 
     // Non-101 upstream rejection is relayed verbatim.
     const rejected = await new Promise<{ statusCode: number; body: string }>(
@@ -412,6 +516,7 @@ describe("development API server gateway", () => {
         socket.write(`tls:${chunk.toString("utf-8")}`);
       });
     });
+    await gateway.releaseUpstreamPort();
     await new Promise<void>((resolve) =>
       upstream.listen(gateway.upstreamPort, "127.0.0.1", () => resolve()),
     );
