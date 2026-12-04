@@ -1,0 +1,61 @@
+packages/ev/src/_internal/build/dev/client-session-reload.ts
+  s_0425f6cfbb996a::t_cad4da59dcb6ca 5,16-18,21-23,25-26,29-55,57-68,72,79,89,92,94,97,102-104
+packages/ev/src/_internal/build/dev/runtime.ts
+  s_0425f6cfbb996a::t_9cd16e5ee4a47d 1052,1056,1066,1091,1103
+docs/docs/dev.md
+  s_0425f6cfbb996a::t_67cbd3c233d40e 183-185
+  s_0425f6cfbb996a::t_9c4bd5df542712 168-170
+  s_0425f6cfbb996a::t_622c681a4e7cc1 42-44
+packages/ev/src/_internal/build/dev/client-middleware-server.ts
+  s_0425f6cfbb996a::t_d44c3d6c2574dc 20,62,145-147,157-159,188-191,199,279-301,303,314-315
+  s_0425f6cfbb996a::t_67cbd3c233d40e 61,276-278
+packages/ev/tests/client-dev-middleware-server.test.ts
+  s_0425f6cfbb996a::t_d6dd0481601ccd 10,101,106-111,117-126,132-133
+  s_0425f6cfbb996a::t_5ce219d668dd27 102-105,112-116,127-131
+  s_0425f6cfbb996a::t_7c95faf4b0d201 134-135
+packages/ev/src/_internal/build/dev/session.ts
+  s_0425f6cfbb996a::t_67cbd3c233d40e 78,203,364-366
+  s_0425f6cfbb996a::t_d44c3d6c2574dc 99,380,391,393-394,396-402,405-406
+  s_0425f6cfbb996a::t_c278dea14936ce 84,121-124,229,235,241,264-276,304-317,330,335,343,361,454,459,461,469,476,489,494,553,596,602-603,611,628,637,644,656,714
+  s_0425f6cfbb996a::t_a058e3909b2079 340-341
+  s_0425f6cfbb996a::t_0050d16347d836 360
+  s_0425f6cfbb996a::t_3e487fca7b94a2 395
+  s_0425f6cfbb996a::t_cd221c27f2a1d3 110,132
+packages/ev/src/_internal/build/dev/supervisor.ts
+  s_0425f6cfbb996a::t_c278dea14936ce 110,493-494,505,514-515,706
+  s_0425f6cfbb996a::t_d44c3d6c2574dc 421
+e2e/cases/dev-api-browser-refresh.ts
+  s_0425f6cfbb996a::t_8672501b66ea67 12-14,72-73,76-81,150-157,161-169,193
+  s_0425f6cfbb996a::t_cad4da59dcb6ca 1-11,15-33,40,45-53,58-63,65,67-71,74-75,82-149,158-160,170-185,187-192,194-221,223
+  s_0425f6cfbb996a::t_53bd38128aa4a3 34-39,41-44,54-57,64,66,186,222
+packages/ev/tests/commands-api-restart.test.ts
+  s_0425f6cfbb996a::t_9cd16e5ee4a47d 181-228
+ARCHITECTURE.md
+  s_0425f6cfbb996a::t_9c4bd5df542712 281-283
+  s_0425f6cfbb996a::t_4f8907cdd11d45 284
+  s_0425f6cfbb996a::t_67cbd3c233d40e 285-288
+docs/i18n/zh-Hans/docusaurus-plugin-content-docs/current/dev.md
+  s_0425f6cfbb996a::t_9c4bd5df542712 136
+  s_0425f6cfbb996a::t_67cbd3c233d40e 140-141
+  s_0425f6cfbb996a::t_497864c54ec3dc 34-35
+packages/ev/tests/dev-supervisor.test.ts
+  s_0425f6cfbb996a::t_4f8907cdd11d45 353,365-368
+  s_0425f6cfbb996a::t_c278dea14936ce 602-666
+  s_0425f6cfbb996a::t_68969e179afa88 313-352,354-364,369-386
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9b2ad1dfc55a9e552358305fea5db2504acebe9e",
+  "prompts": {},
+  "sessions": {
+    "s_0425f6cfbb996a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23f61-3b70-7cb2-a9fe-d2cd56ab3c5e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}
