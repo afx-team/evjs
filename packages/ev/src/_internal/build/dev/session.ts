@@ -254,7 +254,7 @@ export async function startDevSession<TBundlerCfg>(
     // Match Node's imported CommonJS default without scanning the bundled
     // source for synthetic named exports. The app only consumes the default.
     const loadServerEntry =
-      format === "commonjs"
+      format === "commonjs" && !serverBundlePath.endsWith(".mjs")
         ? `{ default: require(${JSON.stringify(serverBundlePath)}) }`
         : `await import(${JSON.stringify(pathToFileURL(serverBundlePath).href)})`;
     const { writeOwnedOutputFile } = await import(
