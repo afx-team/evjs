@@ -291,17 +291,17 @@ same cleanup. Only the `ev dev` executable opts in to forced process exit
 with code 130 on a second SIGINT; programmatic calls leave that decision to
 the host process.
 
-Core also owns a stable API gateway for each Session. The gateway retains the
-public server port while API child processes use a private loopback port. A
+The Supervisor owns the API gateway. It retains the public server port while
+API child processes use a private loopback port. A
 server rebuild suspends new HTTP requests, gives requests already forwarded up
 to 10 seconds to drain, disconnects any remaining exchanges, and replaces the
 child before admitting queued requests after readiness. Request bodies are
-streamed once; interrupted requests are never replayed. Failed startup releases
-waiting requests with a diagnostic 503; closing the Session cancels pending and
-active work.
+streamed once, and interrupted requests are never replayed. Failed startup
+releases waiting requests with a diagnostic 503.
 HTTPS is preserved on both sides of the gateway so request URLs retain the
-public scheme and Host. Semantic Session replacement still closes the whole
-Session before starting its successor.
+public scheme and Host. During Session replacement, the gateway returns 503 for
+new requests while the old Session drains active API work and closes. The next
+Session reuses the listener if it still serves an API with the same TLS settings.
 
 The Utoopack adapter selects one native owner before loading the addon.
 Pack runtimes supporting embedded fatal error reporting and natural Session

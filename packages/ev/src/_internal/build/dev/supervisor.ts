@@ -36,6 +36,10 @@ import {
   type DevPortReservation,
   reserveDevPorts,
 } from "./runtime.js";
+import {
+  type DevServerGateway,
+  startDevServerGateway,
+} from "./server-gateway.js";
 import type { DevSession } from "./session.js";
 import { startDevSession } from "./session.js";
 import { selectDevSpaPageChange } from "./spa-pages.js";
@@ -106,6 +110,8 @@ export async function runDevSupervisor<TBundlerCfg>(
   let ports: DevPortReservation | undefined;
   let clientListener: DevClientListener | undefined;
   let listenerTls: ClientDevMiddlewareTlsCredentials | undefined;
+  let apiGateway: DevServerGateway | undefined;
+  let apiGatewayTls: ClientDevMiddlewareTlsCredentials | undefined;
   let unregisterPortsExitCleanup = () => {};
   let watcher: { key: string; stop(): void } | undefined;
   let watchMode = resolveInitialDevWatchMode();
@@ -411,7 +417,7 @@ export async function runDevSupervisor<TBundlerCfg>(
     active = undefined;
     if (previous) {
       if (!clientListener) options.setLocalOrigin(undefined);
-      await previous.session.close();
+      await previous.session.close({ drainApiRequests: true });
     }
     if (stopping) return;
 
@@ -453,8 +459,38 @@ export async function runDevSupervisor<TBundlerCfg>(
     }
     if (stopping) return;
 
+    const hasApi = prepared.plan.entries.some(
+      (entry) => entry.kind === "server-runtime",
+    );
+    const apiTls = hasApi
+      ? await resolveClientDevMiddlewareTlsCredentials(
+          // Relative TLS paths also resolve from the API child's working directory.
+          process.cwd(),
+          prepared.config.server.dev.https,
+        )
+      : undefined;
+    if (apiGateway && (!hasApi || !isDeepStrictEqual(apiGatewayTls, apiTls))) {
+      const gateway = apiGateway;
+      apiGateway = undefined;
+      await gateway.close();
+    }
+    if (stopping) return;
+    if (hasApi && !apiGateway) {
+      const gateway = await startDevServerGateway({
+        port: prepared.config.server.dev.port,
+        tls: apiTls,
+      });
+      apiGateway = gateway;
+      apiGatewayTls = apiTls;
+      void gateway.failure.catch((error) => {
+        if (apiGateway === gateway) fail(error);
+      });
+    }
+    if (stopping) return;
+
     const sessionWatchFiles = new Set<string>();
     const session = await startDevSession({
+      apiGateway,
       clientListener,
       bundler: prepared.bundler,
       config: prepared.config,
@@ -690,6 +726,11 @@ export async function runDevSupervisor<TBundlerCfg>(
         active = undefined;
         try {
           await current?.session.close();
+        } catch (error) {
+          errors.push(error);
+        }
+        try {
+          await apiGateway?.close();
         } catch (error) {
           errors.push(error);
         }
