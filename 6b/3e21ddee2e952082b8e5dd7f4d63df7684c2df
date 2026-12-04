@@ -1,0 +1,21 @@
+packages/bundler-utoopack/src/adapter/development/server-project.ts
+  s_eba253bff652a7::t_a69ae784064e0a 86
+packages/bundler-utoopack/tests/server-project.test.ts
+  s_eba253bff652a7::t_9523d81a70511c 1-3,6-10,72-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6b3e21ddee2e952082b8e5dd7f4d63df7684c2df",
+  "prompts": {},
+  "sessions": {
+    "s_eba253bff652a7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2403f-73a5-7300-82d9-90cb44e6c383",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}
