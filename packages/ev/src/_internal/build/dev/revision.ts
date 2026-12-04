@@ -93,6 +93,7 @@ export interface PreparedDevRevision<TBundlerCfg> {
     readonly client: number;
     readonly server: number;
   };
+  readonly routeDirectories: ReadonlySet<string>;
   readonly semanticFingerprint: string;
 }
 
@@ -164,13 +165,18 @@ export async function prepareDevRevision<TBundlerCfg>(
   const [pageRoot, serverRoot] = routeRoots;
   addDependency(pageRoot, "topology");
   addDependency(serverRoot, "topology");
+  const routeDirectories = new Set<string>();
+  const beforeDirectoryRead = (file: string) => {
+    routeDirectories.add(file);
+    addDependency(file, "topology");
+  };
 
   const shouldDiscoverPages =
     Boolean(baseConfig.application) ||
     (baseConfig.conventions !== false && configured?.routing !== undefined);
   if (shouldDiscoverPages) {
     const state = await collectRouteDirectoryWatchState(options.cwd, pageRoot, {
-      beforeDirectoryRead: (file) => addDependency(file, "topology"),
+      beforeDirectoryRead,
     });
     for (const dependency of state.dependencies) {
       addDependency(dependency, "topology");
@@ -180,7 +186,7 @@ export async function prepareDevRevision<TBundlerCfg>(
     const state = await collectRouteDirectoryWatchState(
       options.cwd,
       serverRoot,
-      { beforeDirectoryRead: (file) => addDependency(file, "topology") },
+      { beforeDirectoryRead },
     );
     for (const dependency of state.dependencies) {
       addDependency(dependency, "topology");
@@ -307,6 +313,7 @@ export async function prepareDevRevision<TBundlerCfg>(
     plan: materialized.plan,
     pluginStates: materialized.pluginStates,
     requestedPorts,
+    routeDirectories,
     semanticFingerprint,
   };
 }

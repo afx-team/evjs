@@ -306,15 +306,22 @@ export async function runDevSupervisor<TBundlerCfg>(
     if (stopping || isIgnoredDependency(file)) return;
     desiredRevision += 1;
     quietAt = performance.now() + DEV_RECONCILE_DEBOUNCE_MS;
-    if (saveTimer) clearTimeout(saveTimer);
-    if (!routeRoots.includes(file)) {
+    if (
+      !routeRoots.includes(file) &&
+      !active?.revision.routeDirectories.has(file)
+    ) {
       // Config and module saves can expose an intermediate truncation on
       // Linux. Wait for those bytes to settle before evaluating user code.
       if (reconcileTick) clearImmediate(reconcileTick);
       reconcileTick = undefined;
-      saveTimer = setTimeout(requestReconcile, DEV_RECONCILE_DEBOUNCE_MS);
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => {
+        saveTimer = undefined;
+        requestReconcile();
+      }, DEV_RECONCILE_DEBOUNCE_MS);
       return;
     }
+    if (saveTimer) return;
     reconcileTick ??= setImmediate(() => {
       reconcileTick = undefined;
       requestReconcile();
@@ -501,6 +508,9 @@ export async function runDevSupervisor<TBundlerCfg>(
     try {
       while (!stopping && reconcileRequested) {
         reconcileRequested = false;
+        // A previous attempt may have queued a retry before a later save.
+        // Its timer will request the latest revision when the save settles.
+        if (saveTimer) break;
         const targetRevision = desiredRevision;
         if (attemptedRevision === targetRevision) continue;
         attemptedRevision = targetRevision;
@@ -659,6 +669,7 @@ export async function runDevSupervisor<TBundlerCfg>(
         if (reconcileTick) clearImmediate(reconcileTick);
         if (saveTimer) clearTimeout(saveTimer);
         reconcileTick = undefined;
+        saveTimer = undefined;
         const errors: unknown[] = [];
         const currentWatcher = watcher;
         watcher = undefined;

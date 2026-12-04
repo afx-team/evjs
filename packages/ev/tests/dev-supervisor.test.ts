@@ -1119,7 +1119,7 @@ describe("immutable dev supervisor", { timeout: 15_000 }, () => {
     let pageRoot = "app/pages";
     const nextRoot = "app/screens";
     for (const root of [pageRoot, nextRoot]) {
-      await fs.mkdir(path.join(cwd, root), { recursive: true });
+      await fs.mkdir(path.join(cwd, root, "nested"), { recursive: true });
       await fs.writeFile(
         path.join(cwd, root, "page.tsx"),
         "export default function Page() { return null; }",
@@ -1158,16 +1158,58 @@ describe("immutable dev supervisor", { timeout: 15_000 }, () => {
       change(configFile);
       expect(timer).toHaveBeenCalledOnce();
       expect(immediate).not.toHaveBeenCalled();
+      change(path.join(cwd, "src/apis"));
+      expect(immediate).not.toHaveBeenCalled();
       await vi.waitFor(() => expect(controlled.starts).toHaveLength(2));
 
-      change(path.join(cwd, nextRoot));
+      change(path.join(cwd, nextRoot, "nested"));
       expect(immediate).toHaveBeenCalledOnce();
       change(path.join(cwd, nextRoot, "page.tsx"));
       expect(timer).toHaveBeenCalledOnce();
       expect(immediate).not.toHaveBeenCalled();
       change(path.join(cwd, "src/apis"));
-      expect(immediate).toHaveBeenCalledOnce();
+      expect(immediate).not.toHaveBeenCalled();
     } finally {
+      await stopDev(run);
+    }
+  });
+
+  it("waits for a pending save before retrying a stale in-flight preparation", async () => {
+    const cwd = await createProject({ page: true });
+    const watch = vi.spyOn(devWatch, "watchFiles").mockReturnValue(() => {});
+    const controlled = createControlledBundler();
+    const config = { routing: { mode: "spa" as const } };
+    const loadConfig = vi.fn(async () => config);
+    const run = dev(undefined, {
+      cwd,
+      bundler: controlled.adapter,
+      loadConfig,
+    });
+    const preparing = Promise.withResolvers<void>();
+    const stale = Promise.withResolvers<typeof config>();
+    try {
+      await vi.waitFor(() => expect(controlled.starts).toHaveLength(1));
+      const notify = watch.mock.lastCall?.[1];
+      if (!notify) throw new Error("Missing supervisor watcher");
+      loadConfig.mockImplementationOnce(() => {
+        preparing.resolve();
+        return stale.promise;
+      });
+      notify(path.join(cwd, "src/pages"));
+      await preparing.promise;
+      notify(path.join(cwd, "src/apis"));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      notify(path.join(cwd, "ev.config.js"));
+      stale.reject(new Error("stale candidate"));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(loadConfig).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(50);
+      expect(loadConfig).toHaveBeenCalledTimes(3);
+    } finally {
+      stale.resolve(config);
+      vi.useRealTimers();
       await stopDev(run);
     }
   });
