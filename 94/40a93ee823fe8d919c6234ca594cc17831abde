@@ -1,0 +1,29 @@
+docs/docs/dev.md
+  s_b28cb6bbe1b3ac::t_7630781541b654 159-161
+  s_b28cb6bbe1b3ac::t_99c1dba4e43de3 155-158
+docs/i18n/zh-Hans/docusaurus-plugin-content-docs/current/dev.md
+  s_b28cb6bbe1b3ac::t_99c1dba4e43de3 132
+packages/ev/src/_internal/build/dev/session.ts
+  s_b28cb6bbe1b3ac::t_796977307cd2f4 65,156,161,454-461,464-469,618-621,624-627,629-635,637-642,646,653
+  s_b28cb6bbe1b3ac::t_2f4b6356a22de2 539-546
+packages/ev/tests/dev-session.test.ts
+  s_b28cb6bbe1b3ac::t_92a0e9a5bb50f4 4,16,133-134,139-142,147-148,153-157,160-166,173,177-178,198-200,206-208,211,213-218,220,225,232,234,236-239
+  s_b28cb6bbe1b3ac::t_60b42391444f08 129-132,181-186,189-192
+  s_b28cb6bbe1b3ac::t_19ea73f2739db9 11,18,135-138,143-146,149-152,158-159,167-172,174-176,179-180,187-188,193-197,201-205,209-210,212,219,221-224,226-231,233,235
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9440a93ee823fe8d919c6234ca594cc17831abde",
+  "prompts": {},
+  "sessions": {
+    "s_b28cb6bbe1b3ac": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a37-0011-7703-b289-13a9c60cfa88",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}
