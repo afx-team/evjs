@@ -51,10 +51,7 @@ import {
   waitForApiReady,
   writeDevDistLock,
 } from "./runtime.js";
-import {
-  type DevServerGateway,
-  startDevServerGateway,
-} from "./server-gateway.js";
+import type { DevServerGateway } from "./server-gateway.js";
 import {
   type DevSpaPageChange,
   hasCompiledSpaPageChange,
@@ -72,6 +69,7 @@ type MutablePluginSetupContext<TBundlerCfg> = Omit<
 };
 
 export interface StartDevSessionOptions<TBundlerCfg> {
+  readonly apiGateway?: DevServerGateway;
   readonly bundler: BundlerAdapter<TBundlerCfg>;
   readonly config: ResolvedFrameworkConfig<TBundlerCfg>;
   readonly cwd: string;
@@ -97,7 +95,7 @@ export interface DevSession<T = unknown> {
     change: DevSpaPageChange,
     publish: () => Promise<void>,
   ): Promise<boolean>;
-  close(): Promise<void>;
+  close(options?: { drainApiRequests?: boolean }): Promise<void>;
 }
 
 interface DevApiRuntimeState<TBundlerCfg> {
@@ -134,7 +132,7 @@ export async function startDevSession<TBundlerCfg>(
       }
     | undefined;
   let controller: BundlerDevController | undefined;
-  let apiGateway: DevServerGateway | undefined;
+  const { apiGateway } = options;
   let releaseDistLock: DevRuntimeRelease | undefined;
   let unregisterDistExitCleanup = () => {};
   let pluginContextRetired = false;
@@ -232,6 +230,7 @@ export async function startDevSession<TBundlerCfg>(
           .update(await readFile(serverBundlePath))
           .digest("hex")
       : undefined;
+    if (closing) return false;
     // Native can report both targets after recovering from a temporarily
     // missing browser import. A verified one-file API already has this runtime.
     if (
@@ -337,7 +336,9 @@ export async function startDevSession<TBundlerCfg>(
     return true;
   };
 
-  const close = async (): Promise<void> => {
+  const close: DevSession<TBundlerCfg>["close"] = async ({
+    drainApiRequests = false,
+  } = {}) => {
     closePromise ??= (async () => {
       if (closed) return;
       closing = true;
@@ -346,10 +347,12 @@ export async function startDevSession<TBundlerCfg>(
       pluginContextRetired = true;
       const errors: unknown[] = [];
 
-      // Release requests waiting for readiness before waiting for API work.
-      // The bundler close then guarantees no new callbacks can enter.
+      // The retiring bundler may still forward an admitted request. Leave its
+      // gateway bound and answer 503 while the API child is being replaced.
       try {
-        await apiGateway?.close();
+        const unavailable = new Error("Development session is starting.");
+        if (drainApiRequests) await apiGateway?.suspend(unavailable);
+        else apiGateway?.fail(unavailable);
       } catch (error) {
         errors.push(error);
       }
@@ -412,16 +415,6 @@ export async function startDevSession<TBundlerCfg>(
     unregisterDistExitCleanup = options.registerExitCleanup(() =>
       releaseDistLock?.sync(),
     );
-
-    if (options.plan.entries.some((entry) => entry.kind === "server-runtime")) {
-      apiGateway = await startDevServerGateway({
-        // Match the child process's inherited base for relative TLS paths.
-        cwd: process.cwd(),
-        port: options.config.server.dev.port,
-        https: options.config.server.dev.https,
-        signal: abortController.signal,
-      });
-    }
 
     controller = await options.bundler.dev({
       config: options.config,
@@ -653,8 +646,7 @@ export async function startDevSession<TBundlerCfg>(
         return result;
       },
       get done() {
-        const done = controller?.done ?? Promise.resolve();
-        return apiGateway ? Promise.race([done, apiGateway.failure]) : done;
+        return controller?.done ?? Promise.resolve();
       },
       get origin() {
         return controller?.origin ?? "";

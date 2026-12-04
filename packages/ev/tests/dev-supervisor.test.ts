@@ -38,6 +38,7 @@ function createControlledBundler(
       index: number,
       events: string[],
     ) => void | Promise<void>;
+    beforeClose?: (index: number) => Promise<void>;
   } = {},
 ): ControlledBundler {
   const controlled: ControlledBundler = {
@@ -77,6 +78,7 @@ function createControlledBundler(
         async close() {
           if (closed) return;
           closed = true;
+          await options.beforeClose?.(index);
           controlled.active -= 1;
           controlled.events.push(`close:${index}`);
           resolveDone();
@@ -238,6 +240,72 @@ describe("immutable dev supervisor", { timeout: 15_000 }, () => {
       ).resolves.toBe("session 2");
     } finally {
       replacementStart.resolve();
+      await stopDev(run);
+    }
+  });
+
+  it("answers API requests while the bundler closes and the next Session starts", async () => {
+    const cwd = await createProject();
+    const routeDir = path.join(cwd, "src/apis/health");
+    await fs.mkdir(routeDir, { recursive: true });
+    await fs.writeFile(
+      path.join(routeDir, "api.ts"),
+      'export function POST() { return new Response("ok"); }',
+    );
+    const configFile = path.join(cwd, "dev-config.json");
+    const server = {
+      dev: { port: await reserveClientDevMiddlewareUpstreamPort() },
+    };
+    await fs.writeFile(configFile, JSON.stringify({ server }));
+    const oldBundlerClosing = Promise.withResolvers<void>();
+    const allowClose = Promise.withResolvers<void>();
+    const allowStart = Promise.withResolvers<void>();
+    const controlled = createControlledBundler({
+      async beforeClose(index) {
+        if (index !== 1) return;
+        oldBundlerClosing.resolve();
+        await allowClose.promise;
+      },
+      async beforeStart(_context, index) {
+        if (index === 2) await allowStart.promise;
+      },
+    });
+    const run = dev(undefined, {
+      cwd,
+      bundler: controlled.adapter,
+      loadConfig: createJsonConfigLoader(configFile),
+      reloadInitialConfig: true,
+    });
+    try {
+      await vi.waitFor(() => expect(controlled.active).toBe(1));
+      const apiUrl = `http://127.0.0.1:${controlled.starts[0].config.server.dev.port}/health`;
+      const request = () =>
+        fetch(apiUrl, {
+          method: "POST",
+          body: "test",
+          signal: AbortSignal.timeout(2_000),
+        });
+      await fs.writeFile(
+        configFile,
+        JSON.stringify({
+          server,
+          dev: { proxy: [{ context: ["/other"], target: "http://localhost" }] },
+        }),
+      );
+      await oldBundlerClosing.promise;
+      const lateProxyRequest = await request();
+      expect(lateProxyRequest.status).toBe(503);
+      expect(await lateProxyRequest.text()).toContain(
+        "Development session is starting.",
+      );
+      allowClose.resolve();
+      await vi.waitFor(() => expect(controlled.starts).toHaveLength(2));
+      const requestDuringStartup = await request();
+      expect(requestDuringStartup.status).toBe(503);
+      await requestDuringStartup.text();
+    } finally {
+      allowClose.resolve();
+      allowStart.resolve();
       await stopDev(run);
     }
   });

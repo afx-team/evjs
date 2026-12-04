@@ -161,10 +161,11 @@ when the route table is ready or a new session takes over. Visible pages
 reload once the browser build and API process have the new route table.
 
 Other semantic changes keep the browser address while the development session
-restarts. Requests during that switch
-can briefly return 503. Visible pages automatically reload once the new session
-is ready, then receive normal HMR updates. A background tab checks the session
-when you return to it.
+restarts. The API address also stays bound when both sessions serve an API
+with the same HTTPS settings. Requests during the switch can briefly return
+503. Visible pages automatically reload once the new session is ready, then
+receive normal HMR updates. A background tab checks the session when you return
+to it.
 
 When an ordinary source edit restarts the server process, its public address
 stays available. Requests already being served have up to 10 seconds to finish;
