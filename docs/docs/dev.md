@@ -152,12 +152,13 @@ With Utoopack, adding, moving, or removing a client-rendered SPA page can keep
 the running compiler and API process. This applies to projects that use a single
 `index.html` shell and no plugins, custom dev proxy rules, or server functions,
 provided the server routes and compiler settings stay the same.
-While the route table updates in place, the API gateway queues new HTTP
-requests and WebSocket handshakes. Existing streams continue. If the update
-takes more than 10 seconds, queued and arriving requests receive a 503 with
-a timeout message. Forwarding resumes when the route table is ready or a new
-session takes over. Visible pages reload once the browser build and API process
-have the new route table.
+If the compiler cannot confirm the new route table within 10 seconds, evjs
+restarts the session. Once the compiler confirms the table, the API gateway
+queues new HTTP requests and WebSocket handshakes while evjs publishes it.
+Existing streams continue. If publication takes more than 10 seconds, queued
+and arriving requests receive a 503 with a timeout message. Forwarding resumes
+when the route table is ready or a new session takes over. Visible pages
+reload once the browser build and API process have the new route table.
 
 Other semantic changes keep the browser address while the development session
 restarts. Requests during that switch

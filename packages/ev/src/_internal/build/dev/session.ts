@@ -62,6 +62,7 @@ import {
 
 const logger = getLogger(["evjs", "ev"]);
 const DEV_PAGE_RENDER_PROXY_HEADER = "x-evjs-dev-page-render";
+const SPA_PAGE_COMPILE_TIMEOUT_MS = 10_000;
 
 type MutablePluginSetupContext<TBundlerCfg> = Omit<
   PluginSetupContext<TBundlerCfg>,
@@ -152,10 +153,12 @@ export async function startDevSession<TBundlerCfg>(
     StartDevSessionOptions<TBundlerCfg>,
     "graph" | "plan" | "config"
   > = options;
+  let replacingSpaSession = false;
   let pageChange:
     | {
         revision: PreparedDevRevision<TBundlerCfg>;
         change: DevSpaPageChange;
+        result: Promise<boolean>;
         settle: (accepted: boolean) => void;
         claim: () => void;
       }
@@ -448,14 +451,22 @@ export async function startDevSession<TBundlerCfg>(
             const accepted =
               clientOutputLocked &&
               pending &&
-              (await hasCompiledSpaPageChange(
-                path.resolve(options.cwd, snapshot.plan.output.clientDir),
-                bundlerFacts,
-                pending.change,
-              )) &&
-              pending === pageChange
+              (await Promise.race([
+                hasCompiledSpaPageChange(
+                  path.resolve(options.cwd, snapshot.plan.output.clientDir),
+                  bundlerFacts,
+                  pending.change,
+                ),
+                pending.result,
+              ]))
                 ? pending
                 : undefined;
+            // Expiry or shutdown can win while the marker read is in flight.
+            // Never link an abandoned build to the previous route table.
+            if (replacingSpaSession || closing) {
+              discarded = true;
+              return;
+            }
             accepted?.claim();
             const next = accepted?.revision ?? snapshot;
             const outputSnapshot = await createFrameworkOutputSnapshot(
@@ -524,6 +535,14 @@ export async function startDevSession<TBundlerCfg>(
               );
             } finally {
               releaseApi?.();
+            }
+            if (replacingSpaSession) {
+              // An independent build may still be emitting when the route
+              // deadline expires. Keep the last committed document visible.
+              sessionId = previousId;
+              await outputSnapshot.restore();
+              discarded = true;
+              return;
             }
             outputSnapshot.commit();
             spaDocument = nextDocument;
@@ -596,37 +615,42 @@ export async function startDevSession<TBundlerCfg>(
 
     return {
       async refreshSpaPages(revision, change, publish) {
-        if (!canRefreshSpaPages || closing || pageChange) return false;
-        let settle!: (accepted: boolean) => void;
-        const accepted = new Promise<boolean>((resolve) => {
-          settle = resolve;
+        if (!canRefreshSpaPages) return false;
+        let finish!: (accepted: boolean) => void;
+        const result = new Promise<boolean>((resolve) => {
+          finish = resolve;
         });
-        let timeout: ReturnType<typeof setTimeout> | undefined;
         const stage = outputQueue.then(async () => {
-          if (closing) return;
+          if (closing || replacingSpaSession || pageChange) {
+            finish(false);
+            return;
+          }
           await publish();
-          timeout = setTimeout(() => {
+          if (closing) {
+            finish(false);
+            return;
+          }
+          const settle = (accepted: boolean) => {
+            clearTimeout(timeout);
+            replacingSpaSession = !accepted;
             pageChange = undefined;
-            settle(false);
-          }, 2_000);
+            finish(accepted);
+          };
+          const timeout = setTimeout(
+            () => settle(false),
+            SPA_PAGE_COMPILE_TIMEOUT_MS,
+          );
           pageChange = {
             revision,
             change,
+            result,
             settle,
             claim: () => clearTimeout(timeout),
           };
         });
         outputQueue = stage.catch(() => {});
         await stage;
-        if (closing) return false;
-        // An unsupported compiler or a newly broken page must still reach
-        // the normal Session replacement and its diagnostics.
-        try {
-          return await accepted;
-        } finally {
-          clearTimeout(timeout);
-          pageChange = undefined;
-        }
+        return result;
       },
       get done() {
         const done = controller?.done ?? Promise.resolve();
