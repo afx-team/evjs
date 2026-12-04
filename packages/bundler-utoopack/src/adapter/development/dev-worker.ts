@@ -129,7 +129,9 @@ async function startSession(
           message: error instanceof Error ? error.message : String(error),
         });
       },
-      onServerFailure: (error) => failOwner(error, sessionId),
+      onServerFailure(error) {
+        if (error !== publicationCancelled) failOwner(error, sessionId);
+      },
     });
     if (ready) {
       const { spaHistoryFallbackUpdated, ...context } = ready;

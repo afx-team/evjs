@@ -33,7 +33,7 @@ it("propagates fatal events and closes the same native owner once", async () => 
       events.onFatalError?.(cause);
     },
   );
-  const owner = { binding: "test", active: true };
+  const owner = { binding: "test", active: true, cleanupError: undefined };
   const session = runEmbeddedDev(options, runtime, owner);
   await expect(session.ready).rejects.toBe(cause);
   await expect(session.done).rejects.toBe(cause);
@@ -42,6 +42,37 @@ it("propagates fatal events and closes the same native owner once", async () => 
   await Promise.all([session.close(), session.close()]);
   expect(closeDevProjects).toHaveBeenCalledTimes(1);
   expect(owner.active).toBe(false);
+  expect(owner.cleanupError).toBe(cause);
+});
+
+it("retains a runtime initialization failure after close", async () => {
+  const cause = new Error("loader scheduler initialization failed");
+  const owner = { binding: "test", active: true, cleanupError: undefined };
+  const session = runEmbeddedDev(options, Promise.reject(cause), owner);
+  await expect(session.ready).rejects.toBe(cause);
+  await session.close();
+  expect(owner.cleanupError).toBe(cause);
+  expect(openDevProjects).not.toHaveBeenCalled();
+});
+
+it("rejects close on a new fatal server failure during shutdown", async () => {
+  const cause = new Error("server watcher failed during shutdown");
+  vi.mocked(openDevProjects).mockImplementation(
+    async (_runtime, _options, _session, events) => {
+      vi.mocked(closeDevProjects).mockImplementation(async () => {
+        events.onServerFailure(cause);
+      });
+      return { ...server, clientPaths: [], spaHistoryFallbackUpdated: false };
+    },
+  );
+  const owner = { binding: "test", active: true, cleanupError: undefined };
+  const session = runEmbeddedDev(options, runtime, owner);
+  await session.ready;
+  const close = session.close();
+  expect(session.close()).toBe(close);
+  await expect(close).rejects.toBe(cause);
+  await expect(session.done).rejects.toBe(cause);
+  expect(owner.cleanupError).toBe(cause);
 });
 
 it("releases a writer waiting for publication when startup is cancelled", async () => {
@@ -54,12 +85,15 @@ it("releases a writer waiting for publication when startup is cancelled", async 
     async (_runtime, _options, _session, events) => {
       try {
         await events.publish({ kind: "server" });
+      } catch (error) {
+        events.onServerFailure(error);
+        throw error;
       } finally {
         released();
       }
     },
   );
-  const owner = { binding: "test", active: true };
+  const owner = { binding: "test", active: true, cleanupError: undefined };
   const session = runEmbeddedDev(
     {
       ...options,
@@ -76,6 +110,7 @@ it("releases a writer waiting for publication when startup is cancelled", async 
   await session.close();
   expect(released).toHaveBeenCalledOnce();
   expect(owner.active).toBe(false);
+  expect(owner.cleanupError).toBeUndefined();
   await expect(session.ready).rejects.toThrow("closed before publication");
   await expect(session.done).resolves.toBeUndefined();
   expect(() => session.throwIfFailed()).not.toThrow();

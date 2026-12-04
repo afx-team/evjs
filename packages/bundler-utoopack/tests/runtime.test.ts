@@ -1,6 +1,8 @@
 import type { ConfigComplete, DevServerBuildContext } from "@utoo/pack";
 import { describe, expect, it, vi } from "vitest";
 import type { UtoopackModuleReferenceConfig } from "../src/adapter/config/module-references.js";
+import { runEmbeddedDev } from "../src/adapter/development/embedded-dev-session.js";
+import * as serverProject from "../src/adapter/development/server-project.js";
 import {
   runUtoopackBuild,
   runUtoopackDevServer,
@@ -176,5 +178,47 @@ describe("Utoopack runtime invocation", () => {
     await expect(run()).resolves.toBeUndefined();
     await expect(run()).rejects.toBe(cleanup);
     await expect(run()).rejects.toBe(diagnostic);
+  });
+
+  it("closes the isolated server Project without starting a client when fallback startup is cancelled", async () => {
+    const project = {
+      close: vi.fn(async () => {}),
+      failure: new Promise<never>(() => {}),
+      ready: new Promise<void>(() => {}),
+    };
+    const starting = Promise.withResolvers<typeof project>();
+    const started = Promise.withResolvers<void>();
+    const start = vi
+      .spyOn(serverProject, "startUtoopackServerProject")
+      .mockImplementation(() => {
+        started.resolve();
+        return starting.promise;
+      });
+    const serve = vi.fn();
+    try {
+      const session = runEmbeddedDev(
+        {
+          cwd: PROJECT_PATH,
+          config: mixedConfig,
+          server: {
+            port: 0,
+            https: false,
+            hostname: "localhost",
+            logServerInfo: false,
+          },
+        },
+        Promise.resolve({ serve }),
+        { binding: "test", active: true },
+      );
+      await started.promise;
+      const close = session.close();
+      starting.resolve(project);
+      await close;
+      expect(serve).not.toHaveBeenCalled();
+      expect(project.close).toHaveBeenCalledOnce();
+      await expect(session.done).resolves.toBeUndefined();
+    } finally {
+      start.mockRestore();
+    }
   });
 });

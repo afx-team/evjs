@@ -32,6 +32,12 @@ const owners = globalThis as typeof globalThis & {
   [workerKey]?: unknown;
 };
 
+function failOwner(owner: EmbeddedOwner, cause: unknown): void {
+  owner.cleanupError ??=
+    cause instanceof Error ? cause : new Error(String(cause));
+  owner.fail?.(owner.cleanupError);
+}
+
 /** Detect support before loading the addon into either N-API environment. */
 export function supportsEmbeddedDev(): boolean {
   if (require("@utoo/pack/package.json").nativeDevSessionCloseVersion !== 1)
@@ -77,11 +83,7 @@ export function startEmbeddedDev(
   }
   const currentOwner = owner;
   owner.runtime ??= ensureUtoopackProcessWorkerScheduler().then((scheduler) => {
-    void scheduler.failure.catch((cause) => {
-      const error = cause instanceof Error ? cause : new Error(String(cause));
-      currentOwner.cleanupError = error;
-      currentOwner.fail?.(error);
-    });
+    void scheduler.failure.catch((cause) => failOwner(currentOwner, cause));
     return require("@utoo/pack") as UtoopackDevRuntime;
   });
   owner.active = true;
@@ -140,29 +142,27 @@ export function runEmbeddedDev(
     }
   };
   owner.fail = fail;
+  const onFatalError = (error: unknown) => {
+    if (error !== cancelled) failOwner(owner, error);
+  };
   const opened = runtime
-    .then((pack) =>
-      session.closing
-        ? undefined
-        : openDevProjects(pack, options, session, {
-            publish,
-            onFatalError: fail,
-            onServerFailure: fail,
-            onServerError: (error) =>
-              options.onServerError?.(
-                error instanceof Error ? error : new Error(String(error)),
-              ),
-          }),
-    )
-    .then(
-      (context) => {
-        if (context) ready.resolve(context);
-      },
-      (error) => {
-        if (error instanceof AggregateError) owner.cleanupError = error;
-        if (error !== cancelled) fail(error);
-      },
-    );
+    .then(async (pack) => {
+      if (session.closing) return;
+      const context = await openDevProjects(pack, options, session, {
+        publish,
+        onFatalError,
+        onServerFailure: onFatalError,
+        onServerError: (error) =>
+          options.onServerError?.(
+            error instanceof Error ? error : new Error(String(error)),
+          ),
+      });
+      if (context) ready.resolve(context);
+    }, onFatalError)
+    .catch((error) => {
+      if (error instanceof AggregateError) failOwner(owner, error);
+      else if (error !== cancelled) fail(error);
+    });
   return {
     ready: ready.promise,
     done: done.promise,
@@ -172,6 +172,7 @@ export function runEmbeddedDev(
     },
     close() {
       closePromise ??= (async () => {
+        const failureBeforeClose = failureReason;
         session.closing = true;
         ready.reject(cancelled);
         for (const reject of pending) reject(cancelled);
@@ -179,15 +180,15 @@ export function runEmbeddedDev(
           await waitForSessionClose(
             opened.then(() => closeDevProjects(session)),
           );
-          owner.fail = undefined;
-          owner.active = false;
-          done.resolve();
         } catch (error) {
-          owner.cleanupError =
-            error instanceof Error ? error : new Error(String(error));
-          fail(owner.cleanupError);
+          failOwner(owner, error);
           throw error;
         }
+        owner.fail = undefined;
+        owner.active = false;
+        if (failureBeforeClose === undefined && failureReason)
+          throw failureReason;
+        done.resolve();
       })();
       return closePromise;
     },

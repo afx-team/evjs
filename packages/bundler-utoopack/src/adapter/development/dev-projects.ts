@@ -69,9 +69,8 @@ export async function openDevProjects(
           if (!session.closing) events.onServerError(error);
         },
       });
-      void session.serverProject.failure.catch((error: unknown) => {
-        if (!session.closing) events.onServerFailure(error);
-      });
+      void session.serverProject.failure.catch(events.onServerFailure);
+      if (session.closing) return;
     }
     session.client = await runUtoopackDevServer(
       runtime,
