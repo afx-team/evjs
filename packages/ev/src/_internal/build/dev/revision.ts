@@ -12,7 +12,10 @@ import type {
   ResolvedFrameworkConfig,
 } from "../../../config/index.js";
 import { resolveConfig } from "../../../config/index.js";
-import type { PluginSetupContext } from "../../../plugin/index.js";
+import type {
+  PluginEmitIRContext,
+  PluginSetupContext,
+} from "../../../plugin/index.js";
 import { resolveBundler, withActiveBundler } from "../bundler/config.js";
 import type { BundlerAdapter } from "../bundler/contracts.js";
 import { CANONICAL_PAGE_ROUTE_ROOT } from "../conventions/page-route-conventions.js";
@@ -224,7 +227,7 @@ export async function prepareDevRevision<TBundlerCfg>(
   }
 
   const installedPluginIds = new Set(config.plugins.map((plugin) => plugin.id));
-  const preparationContext: PluginSetupContext<TBundlerCfg> = {
+  const preparationContext = {
     mode: "development",
     cwd: options.cwd,
     config,
@@ -239,7 +242,11 @@ export async function prepareDevRevision<TBundlerCfg>(
     addWatchFile(file) {
       addDependency(file, "opaque");
     },
-  };
+    addSemanticWatchFile(file) {
+      addDependency(file, "semantic");
+    },
+  } satisfies PluginSetupContext<TBundlerCfg> &
+    Pick<PluginEmitIRContext<TBundlerCfg>, "addSemanticWatchFile">;
 
   const reportSourceDependency = ((file: string) => {
     addDependency(file, "semantic");

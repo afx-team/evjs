@@ -595,6 +595,8 @@ export interface FrameworkServerAppEntryMetadata {
 
 export interface PluginEmitIRContext<TBundlerCfg = unknown>
   extends Omit<PluginSetupContext<TBundlerCfg>, "irState"> {
+  /** In dev, re-evaluate IR on changes without treating file contents as Session identity. */
+  addSemanticWatchFile?(file: string): void;
   readonly framework: FrameworkView;
   readonly emit: EmitApi;
   slot<K extends FrameworkSlotName>(name: K): FrameworkSlot<K>;

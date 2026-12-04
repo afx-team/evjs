@@ -89,6 +89,13 @@ When a watched input changes, evjs refreshes the development environment as
 needed. Read generation-specific data in `emitIR()` so generated code changes
 with that input. Do not watch generated `.ev` or `dist` files.
 
+For inputs used only to compute IR, `ev dev` provides the optional
+`addSemanticWatchFile()` in `emitIR()`. Changes rerun planning, and the active
+dev session stays in place when the resulting framework output is identical.
+Fall back to `addWatchFile()` when the method is unavailable, including on older
+evjs versions. Use `addWatchFile()` for inputs that can change runtime or setup
+behavior without changing the generated IR.
+
 ## Development readiness
 
 Use `devServerReady()` when an external tool needs the actual client origin:

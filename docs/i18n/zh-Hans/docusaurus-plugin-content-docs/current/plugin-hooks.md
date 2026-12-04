@@ -78,6 +78,8 @@ setup(ctx) {
 
 监听输入变化时，evjs 会按需刷新开发环境。生成代码依赖的数据应在 `emitIR()` 中读取，使代码随输入变化。不要监听生成的 `.ev` 或 `dist` 文件。
 
+对于仅用于计算 IR 的输入，`ev dev` 在 `emitIR()` 中提供可选的 `addSemanticWatchFile()`。输入变化会触发重新规划，框架输出相同时会复用当前开发会话。该方法不可用时可回退到 `addWatchFile()`，例如在旧版 evjs 中。如果输入可能在生成的 IR 不变时改变运行时或 `setup()` 的行为，请使用 `addWatchFile()`。
+
 ## 开发服务器就绪
 
 外部工具需要真实客户端来源时使用 `devServerReady()`：
