@@ -1,7 +1,6 @@
 import { createExampleTest, expect } from "../fixtures";
 
-// Exercise navigation and route lifecycles across chunk boundaries even though
-// these small example modules normally fit in the initial entry.
+// Exercise navigation and route lifecycles across lazy page chunks.
 const test = createExampleTest("complex-routing", {
   routing: { mode: "spa", lazyRoutes: true },
 });

@@ -51,7 +51,7 @@ describe("SPA routing.lazyRoutes", () => {
     expect(
       resolveConfig({ routing: { mode: "spa", lazyRoutes: false } }).routing
         ?.lazyRoutes,
-    ).toBe(false);
+    ).toBe(spaDefault.routing?.lazyRoutes);
 
     expect(() =>
       resolveConfig({ routing: { mode: "mpa", lazyRoutes: true } }),
@@ -189,100 +189,38 @@ describe("SPA routing.lazyRoutes", () => {
   });
 
   it.each([
-    { count: 1, option: undefined, split: false },
-    { count: 1, option: true, split: true },
-    { count: 2, option: undefined, split: false },
-    { count: 2, option: false, split: false },
-  ])("applies the SPA split policy for $count page(s) and lazyRoutes=$option", async ({
-    count,
-    option,
-    split,
-  }) => {
-    const pageSource = "export default function Page() { return null; }";
+    undefined,
+    false,
+    true,
+  ])("splits large SPA pages only with an explicit opt-in (lazyRoutes=%s)", async (lazyRoutes) => {
     const cwd = await createTempSpaProject({
-      "src/pages/layout.tsx": pageSource,
-      "src/pages/page.tsx": pageSource,
-      ...(count > 1 ? { "src/pages/about/page.tsx": pageSource } : {}),
+      "src/pages/page.tsx": "export default function Home() { return null; }",
+      "src/pages/feature/page.tsx": `export default function Feature() { return "${"x".repeat(40 * 1024)}"; }`,
     });
-    const prepared = await prepareFrameworkBuild(
-      {
-        routing: {
-          mode: "spa",
-          ...(option !== undefined ? { lazyRoutes: option } : {}),
-        },
-      },
-      { cwd },
-    );
-    try {
-      const main = await fs.readFile(
-        path.join(cwd, ".ev/entries/main.ts"),
-        "utf8",
-      );
-      expect(main.match(/lazyModule: \(\) => import\(/g) ?? []).toHaveLength(
-        split ? count : 0,
-      );
-      expect(main).toMatch(/import \* as rootModule from ".*pages\/layout";/);
-    } finally {
-      await prepared.dispose();
-    }
-  });
-
-  it("splits sizable static imports in production and keeps small pages, type imports, and server proxies in the entry", async () => {
-    const text = "a".repeat(36 * 1024);
-    const cwd = await createTempSpaProject({
-      "src/data.ts": `export const value = "${text}";`,
-      "node_modules/weights/package.json": JSON.stringify({
-        sideEffects: false,
-        exports: {
-          "./large": "./data.cjs",
-          "./unknown": { browser: "./data.cjs" },
-        },
-      }),
-      "node_modules/weights/data.cjs": `throw new Error("Package must not run during planning"); exports.value="${text}";`,
-      "src/pages/vendor/page.tsx":
-        'import data from "weights/large"; export default function Vendor() { return data.value; }',
-      "src/pages/browser/page.tsx":
-        'import data from "weights/unknown"; export default function Browser() { return data.value; }',
-      "src/pages/startup/page.tsx":
-        'import "weights/large"; export default function Setup() { return null; }',
-      "src/pages/register/page.tsx":
-        'import { value } from "@/data"; globalThis.registered = true; export default function Register() { return value; }',
-      "src/setup.ts": "export const value = globalThis.register();",
-      "src/bridge.ts": 'export { value } from "./setup";',
-      "src/pages/nested/page.tsx":
-        'import { value } from "@/data"; import { value as setup } from "@/bridge"; export default function Nested() { return setup + value; }',
-      "node_modules/unmarked/package.json": '{"main":"index.js"}',
-      "node_modules/unmarked/index.js":
-        'globalThis.register(); exports.value = "ready";',
-      "src/pages/unknown/page.tsx":
-        'import { value } from "@/data"; import startup from "unmarked"; export default function Unknown() { return startup.value + value; }',
-      "src/server.ts": `"use server"; export async function get() { return "${text}"; }`,
-      "src/pages/page.tsx":
-        'import type { value } from "@/data"; export default function Home() { return null as typeof value | null; }',
-      "src/pages/formula/page.tsx":
-        'import { value } from "@/data"; export default function Formula() { return value; }',
-      "src/pages/api/page.tsx":
-        'import { get } from "@/server"; export default function Api() { return null; } export const loader = () => get();',
-    });
-    for (const mode of ["production", "development"] as const) {
+    for (const mode of ["development", "production"] as const) {
       const prepared = await prepareFrameworkBuild(
-        { routing: { mode: "spa" } },
+        {
+          routing: {
+            mode: "spa",
+            ...(lazyRoutes === undefined ? {} : { lazyRoutes }),
+          },
+        },
         { cwd, mode },
       );
       try {
-        const main = await fs.readFile(
+        const source = await fs.readFile(
           path.join(cwd, ".ev/entries/main.ts"),
           "utf8",
         );
-        expect(main.match(/lazyModule: \(\) => import\(/g) ?? []).toHaveLength(
-          mode === "production" ? 2 : 0,
-        );
-        if (mode === "production") {
-          for (const id of ["formula", "vendor"]) {
-            expect(main).toContain(
-              `lazyModule: () => import("../../src/pages/${id}/page")`,
-            );
-          }
+        if (lazyRoutes) {
+          expect(source).toContain(
+            'lazyModule: () => import("../../src/pages/feature/page")',
+          );
+        } else {
+          expect(source).toMatch(
+            /import \* as routeModule\d+ from "\.\.\/\.\.\/src\/pages\/feature\/page";/,
+          );
+          expect(source).not.toContain("lazyModule:");
         }
       } finally {
         await prepared.dispose();

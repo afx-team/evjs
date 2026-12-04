@@ -1,7 +1,5 @@
-import type { Expression, ModuleItem } from "@swc/types";
 import { collectModuleExportNames } from "./module-exports.js";
 import { parseRouteModuleWithError } from "./route-module.js";
-import { collectStaticRuntimeImports } from "./static-imports.js";
 
 const PAGE_RENDERING_CONFIG_EXPORTS = [
   "render",
@@ -34,7 +32,6 @@ export interface PageModuleExportAnalysis {
   renderingConfig: PageRenderingConfigExport[];
   routeLifecycle: PageRouteLifecycleExport[];
   hasUnresolvedExports?: true;
-  staticImports?: string[];
 }
 
 /**
@@ -61,7 +58,6 @@ export function requiresEagerPageRouteModule(
 /** Collect Page exports whose runtime meaning depends on the render contract. */
 export function analyzePageModuleExports(
   source: string,
-  includeImports = false,
 ): PageModuleExportAnalysis {
   const { ast } = parseRouteModuleWithError(source);
   if (!ast) {
@@ -93,59 +89,5 @@ export function analyzePageModuleExports(
       exportedNames.has(name),
     ),
     ...(hasUnresolvedExports ? { hasUnresolvedExports: true as const } : {}),
-    ...(includeImports && ast.body.every(isDeferredDeclaration)
-      ? { staticImports: collectStaticRuntimeImports(ast.body) }
-      : {}),
   };
-}
-// Automatic chunking may change when a module is evaluated. Admit only
-// declarations whose initializers do no work at module evaluation time.
-function isDeferredDeclaration(item: ModuleItem): boolean {
-  switch (item.type) {
-    case "ImportDeclaration":
-      return item.typeOnly || item.specifiers.length > 0;
-    case "ExportDeclaration":
-      return isDeferredDeclaration(item.declaration);
-    case "ExportDefaultDeclaration":
-      return (
-        item.decl.type === "FunctionExpression" ||
-        item.decl.type === "TsInterfaceDeclaration"
-      );
-    case "ExportDefaultExpression":
-      return isDeferredValue(item.expression);
-    case "ExpressionStatement":
-      return item.expression.type === "StringLiteral";
-    case "VariableDeclaration":
-      return item.declarations.every(
-        ({ id, init }) =>
-          id.type === "Identifier" && (!init || isDeferredValue(init)),
-      );
-    case "TsTypeAliasDeclaration":
-    case "TsInterfaceDeclaration":
-    case "ExportNamedDeclaration":
-    case "FunctionDeclaration":
-    case "EmptyStatement":
-      return true;
-    default:
-      return false;
-  }
-}
-
-function isDeferredValue(value: Expression): boolean {
-  switch (value.type) {
-    case "FunctionExpression":
-    case "ArrowFunctionExpression":
-    case "StringLiteral":
-    case "NumericLiteral":
-    case "BooleanLiteral":
-    case "NullLiteral":
-    case "BigIntLiteral":
-      return true;
-    case "TsAsExpression":
-    case "TsSatisfiesExpression":
-    case "ParenthesisExpression":
-      return isDeferredValue(value.expression);
-    default:
-      return false;
-  }
 }

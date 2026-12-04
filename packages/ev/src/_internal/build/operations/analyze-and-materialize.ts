@@ -88,9 +88,6 @@ export async function analyzeAndMaterializeFrameworkIR<TBundlerCfg>(
       pluginContext: options.pluginContext,
       plan: createBuildPlan(options.config, analysis.graph, {
         ...planOptions,
-        ...(analysis.autoLazyPageIds
-          ? { autoLazyPageIds: analysis.autoLazyPageIds }
-          : {}),
         ...(analysis.eagerPageIds
           ? { eagerPageIds: analysis.eagerPageIds }
           : {}),
@@ -115,7 +112,6 @@ export async function analyzeAndMaterializeFrameworkIR<TBundlerCfg>(
   let aliases: Record<string, string> = {};
   for (let attempt = 0; attempt < 5; attempt++) {
     const analysis = await createCoreGraph(options.config, options.cwd, {
-      mode: planOptions.mode,
       resolve: { alias: aliases },
       pluginSettings: options.pluginSettings,
       applicationPluginSettings: options.applicationPluginSettings,

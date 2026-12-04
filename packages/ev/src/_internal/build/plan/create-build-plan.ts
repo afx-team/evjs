@@ -59,7 +59,6 @@ const DEFAULT_RESOLVE_ALIAS = {
 
 interface BuildApplicationFacts {
   id: string;
-  pageIds: readonly string[];
   basepath?: string;
   documentId: string;
   html: string;
@@ -187,7 +186,6 @@ function deriveBuildPlanFacts(
     }
     apps[application.id] = {
       id: application.id,
-      pageIds: application.pageIds,
       ...(basepath ? { basepath } : {}),
       documentId: document.id,
       html: document.template,
@@ -502,13 +500,7 @@ export function createBuildPlan(
     options.eagerPageIds !== undefined
       ? new Set(options.eagerPageIds)
       : undefined;
-  const entries = createEntries(
-    config,
-    graph,
-    serverRenderers,
-    eagerPageIds,
-    new Set(options.autoLazyPageIds),
-  );
+  const entries = createEntries(config, graph, serverRenderers, eagerPageIds);
   const html = createHtmlPlans(graph);
   validateBuildOutputNames(entries, html);
   const server = createServerPlan(config, graph, serverRenderers);
@@ -630,18 +622,15 @@ function createEntries(
   graph: BuildPlanFacts,
   serverRenderers: ServerRenderPlan[],
   eagerPageIds?: ReadonlySet<string>,
-  autoLazyPageIds?: ReadonlySet<string>,
 ): BuildEntry[] {
   const entries: BuildEntry[] = [];
   const pages = Object.values(graph.pages);
   const apps = Object.values(graph.apps);
+  const lazySpaRoutes =
+    config.routing?.mode === "spa" && config.routing.lazyRoutes === true;
+
   for (const app of apps) {
     if (isClientlessStaticDocumentApp(graph, app.id)) continue;
-    const lazySpaRoutes =
-      config.routing?.mode === "spa" &&
-      (config.routing.lazyRoutes ??
-        (app.pageIds.length > 1 &&
-          app.pageIds.some((id) => autoLazyPageIds?.has(id))));
 
     entries.push({
       name: createApplicationClientBuildEntryName(app.id),
@@ -658,9 +647,6 @@ function createEntries(
           graph,
           app.id,
           lazySpaRoutes ? eagerPageIds : undefined,
-          lazySpaRoutes && config.routing?.lazyRoutes !== true
-            ? autoLazyPageIds
-            : undefined,
         ),
         mount: app.mount ?? "#app",
         ...(app.rootModule ? { rootModule: app.rootModule } : {}),
@@ -734,7 +720,6 @@ function createPagesAppRoutes(
   graph: BuildPlanFacts,
   appId: string,
   eagerPageIds?: ReadonlySet<string>,
-  autoLazyPageIds?: ReadonlySet<string>,
 ): PagesAppRouteNode[] {
   return graph.routes.flatMap<PagesAppRouteNode>((route) => {
     if (route.appId !== appId) return [];
@@ -750,8 +735,7 @@ function createPagesAppRoutes(
         : undefined;
     const forceEager =
       route.target?.kind === "page" &&
-      (eagerPageIds?.has(route.target.pageId) ||
-        (autoLazyPageIds && !autoLazyPageIds.has(route.target.pageId)));
+      Boolean(eagerPageIds?.has(route.target.pageId));
     return [
       {
         id: route.id,

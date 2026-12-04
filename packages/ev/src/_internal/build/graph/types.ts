@@ -21,12 +21,9 @@ export interface GraphAnalysisResult {
   fileDependencies: string[];
   /** Page ids whose component module requires eager SPA route registration. */
   eagerPageIds?: string[];
-  /** Pages with enough synchronous source to justify a production split by default. */
-  autoLazyPageIds?: string[];
 }
 
 export interface CreateCoreGraphOptions {
-  mode?: "development" | "production";
   resolve?: {
     alias?: Record<string, string>;
   };
@@ -55,7 +52,6 @@ export interface GraphConfig {
   application?: ResolvedConfigRouteApplication;
   routing?: {
     mode: "spa" | "mpa";
-    lazyRoutes?: boolean;
     html: string;
     mount: string;
     routes: PageRouteNode[];

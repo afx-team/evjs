@@ -6,11 +6,6 @@ All notable changes to evjs are documented here. Releases follow [Semantic Versi
 
 ## [Unreleased]
 
-### Breaking Changes
-
-- Production builds of multi-page SPAs now load larger pages on demand by
-  default. Set `routing.lazyRoutes: false` to retain eager loading.
-
 ### Features
 
 - Add `ev analyze` to inspect production client and server bundle sizes and
