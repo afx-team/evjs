@@ -1,0 +1,28 @@
+packages/bundler-utoopack/tests/create-config.test.ts
+  h_65360c0a690f1b 981,1006,1592
+packages/ev/package.json
+  h_65360c0a690f1b 117-121
+packages/ev/src/_internal/build/generated-ir/sources/server-function-transport-source.ts
+  h_65360c0a690f1b 24
+packages/ev/src/_internal/build/types.ts
+  h_65360c0a690f1b 29
+packages/ev/src/_internal/generated/client/api-transport.ts
+  h_65360c0a690f1b 1-8
+packages/ev/src/_internal/generated/client/server-functions.ts
+  h_65360c0a690f1b 1-11
+packages/ev/tests/api-client-runtime.test.ts
+  h_65360c0a690f1b 11-12,14-15,220-246
+packages/ev/tests/package-surface.test.ts
+  h_65360c0a690f1b 362
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9862b7b9aa89946d0a2bc748a8448482d5c6b2f6",
+  "prompts": {},
+  "humans": {
+    "h_65360c0a690f1b": {
+      "author": "xusd320 <xusd320@gmail.com>"
+    }
+  }
+}
