@@ -1,0 +1,154 @@
+package-lock.json
+  h_65360c0a690f1b 617,769,2852,2875,2985,3407,4478,4609,5271,5862,6710,6967,7072,7928,8021,8054,8687,9626,9719,9765,10279,10610,10763,11348,11668,12078,13511,14289,15420,18576,19111,19239,20232,21110,21175,21204,21404,21829,22217,23057-23058,23324-23325,23423,23804,23985,24249,25162,25175
+packages/bundler-utoopack/src/adapter/adapter.ts
+  h_65360c0a690f1b 38-41
+packages/bundler-utoopack/src/adapter/development/dev-projects.ts
+  h_65360c0a690f1b 11
+packages/bundler-utoopack/src/adapter/development/dev-session.ts
+  h_65360c0a690f1b 4-12,18-23
+packages/bundler-utoopack/src/adapter/development/embedded-dev-session.ts
+  h_65360c0a690f1b 2-6,15-71,74,92
+packages/bundler-utoopack/src/adapter/output/manifest-generator.ts
+  h_65360c0a690f1b 10
+packages/bundler-utoopack/tests/adapter.test.ts
+  h_65360c0a690f1b 28,480
+packages/bundler-utoopack/tests/create-config.test.ts
+  h_65360c0a690f1b 981-982,1006-1007,1126,1592,1601,1894
+packages/bundler-utoopack/tests/dev-worker-native-session.test.ts
+  h_65360c0a690f1b 32-33,55,80,96
+packages/bundler-utoopack/tests/embedded-dev-session.test.ts
+  h_65360c0a690f1b 6-9
+packages/bundler-utoopack/tests/fixtures/dev-worker-host-preload-harness.mjs
+  h_65360c0a690f1b 2,10
+packages/bundler-utoopack/tests/fixtures/dev-worker-native-owner-harness.mjs
+  h_65360c0a690f1b 8-9,33,36
+packages/bundler-webpack/src/adapter/output/manifest-generator.ts
+  h_65360c0a690f1b 9,199
+packages/bundler-webpack/tests/adapter.test.ts
+  h_65360c0a690f1b 371,487,2154-2155,2706
+packages/bundler-webpack/tests/create-config.test.ts
+  h_65360c0a690f1b 1301
+packages/cli/tests/plugin-hooks.test.ts
+  h_65360c0a690f1b 61,156
+packages/client/README.md
+  h_65360c0a690f1b 193,197
+packages/client/package.json
+  h_65360c0a690f1b 56-58
+packages/client/src/framework/page/react-page.ts
+  h_65360c0a690f1b 6,13-14,32,34,42
+packages/client/src/http-api/internal.ts
+  h_65360c0a690f1b 2,8-13
+packages/client/src/rsc/react.ts
+  h_65360c0a690f1b 22-23,37-53
+packages/client/src/shared/runtime-config.ts
+  h_65360c0a690f1b 1,3-15,304,359
+packages/client/tests/react-runtime.test.ts
+  h_65360c0a690f1b 60,62,79
+packages/ev/src/_internal/build/bundler/stats-utils.ts
+  h_65360c0a690f1b 144-147
+packages/ev/src/_internal/build/dev/revision.ts
+  h_65360c0a690f1b 236
+packages/ev/src/_internal/build/dev/session.ts
+  h_65360c0a690f1b 174
+packages/ev/src/_internal/build/dev/spa-pages.ts
+  h_65360c0a690f1b 71
+packages/ev/src/_internal/build/dev/watch.ts
+  h_65360c0a690f1b 1091-1120,1127-1128,1131-1134,1162-1163,1192-1203,1245-1246,1264-1273,1275-1281,1283-1287,1503-1511,1518,1520-1540,1547-1549,1556-1558,1565,1572-1577,1584-1586,1593-1595,1599,1603
+packages/ev/src/_internal/build/generated-ir/framework-view.ts
+  h_65360c0a690f1b 1-9,11-147,149,153-158,162-166,168-171,173-176,180-186
+packages/ev/src/_internal/build/generated-ir/generated-contributions.ts
+  h_65360c0a690f1b 49-53,55-66,73,75-82,90-98,203,274-275,295,589,596-599,1167,1195-1204,1728,1740-1751
+packages/ev/src/_internal/build/generated-ir/publish.ts
+  h_65360c0a690f1b 1-13,17-20,22-24,27-41,43-47,50-51,54-61,65-76,79-83,85-88,90,92-99,101,104-121,124-130,133-137,140,142-144,147-149,152-155,158-162,164,166-183,186-189,191-192,194-200,203-204,206-217,221-255,257-260,265-276,281-293,295-327,330-332
+packages/ev/src/_internal/build/generated-ir/sources/entry-sources.ts
+  h_65360c0a690f1b 1-568
+packages/ev/src/_internal/build/generated-ir/sources/react-server-page-source.ts
+  h_65360c0a690f1b 57
+packages/ev/src/_internal/build/generated-ir/sources/server-function-transport-source.ts
+  h_65360c0a690f1b 24
+packages/ev/src/_internal/build/graph/config-route.ts
+  h_65360c0a690f1b 95,177-179
+packages/ev/src/_internal/build/graph/core.ts
+  h_65360c0a690f1b 43,69-71,166,339-341
+packages/ev/src/_internal/build/graph/create-core-graph.ts
+  h_65360c0a690f1b 106,279,289,317
+packages/ev/src/_internal/build/index.ts
+  h_65360c0a690f1b 44
+packages/ev/src/_internal/build/operations/analyze-and-materialize.ts
+  h_65360c0a690f1b 37,90
+packages/ev/src/_internal/build/operations/commands.ts
+  h_65360c0a690f1b 212-213,313,343,386-390,461
+packages/ev/src/_internal/build/operations/inspect.ts
+  h_65360c0a690f1b 249
+packages/ev/src/_internal/build/output/framework-output.ts
+  h_65360c0a690f1b 1030-1040,1042-1043,1045
+packages/ev/src/_internal/build/plugins/settings.ts
+  h_65360c0a690f1b 56,186-188
+packages/ev/src/_internal/build/typegen/page-route-types.ts
+  h_65360c0a690f1b 20
+packages/ev/src/_internal/build/types.ts
+  h_65360c0a690f1b 29,33
+packages/ev/src/_internal/generated/client/api-transport.ts
+  h_65360c0a690f1b 1-5
+packages/ev/src/_internal/generated/client/react-page.ts
+  h_65360c0a690f1b 2-3
+packages/ev/src/_internal/generated/server/index.ts
+  h_65360c0a690f1b 1-5,18-60
+packages/ev/src/_internal/generated/server/node.ts
+  h_65360c0a690f1b 1-3,6-37
+packages/ev/src/_internal/generated/server/react.ts
+  h_65360c0a690f1b 1-5
+packages/ev/src/config/config-routes.ts
+  h_65360c0a690f1b 1-8,10-13,16,18-27,29,33-44,46-49,51,53-79,82-105,107,110,113-167,169,172,175-182,184,187-196,198,201-206,209-221,223,226-249,251,255-277,279-284,288-301,303-306,308-320,322,324,327,329,332,334,337-360,362,365-436
+packages/ev/src/config/guards.ts
+  h_65360c0a690f1b 1-3,5-8,11-16,19-135,137,139-152,155-164,166-167,172-180,182,185-188,190-201,203,209-232,236-240,242-243,246-248,251-261,263
+packages/ev/src/config/resolution.ts
+  h_65360c0a690f1b 12,26-62,77-123,177,183,202,207,213,223,228-233,374-377,496,544,550-551,560,582,625,655,674,740,801,890,906,925
+packages/ev/src/config/types.ts
+  h_65360c0a690f1b 1-542
+packages/ev/src/plugin/contracts.ts
+  h_65360c0a690f1b 349-354
+packages/ev/tests/build-tools-page-route-types.test.ts
+  h_65360c0a690f1b 92
+packages/ev/tests/commands.test.ts
+  h_65360c0a690f1b 22,2998,3417,3859,3861,3864-3865,6187-6188,6190-6199,9099-9188
+packages/ev/tests/deployment.test.ts
+  h_65360c0a690f1b 52,550
+packages/ev/tests/dev-supervisor.test.ts
+  h_65360c0a690f1b 1048-1049,1051
+packages/ev/tests/package-surface.test.ts
+  h_65360c0a690f1b 291,593-596,1406-1409
+packages/ev/tests/plugin-lifecycle.test.ts
+  h_65360c0a690f1b 38
+packages/ev/tests/server-reference.test.ts
+  h_65360c0a690f1b 5
+packages/plugin-qiankun/tests/plugin.test.ts
+  h_65360c0a690f1b 673
+packages/server/src/app/app.ts
+  h_65360c0a690f1b 2-6
+packages/server/src/framework-rendering/ppr-region-cache.ts
+  h_65360c0a690f1b 1-10,14-35,65-269,284-456
+packages/server/src/framework-rendering/rsc-flight.ts
+  h_65360c0a690f1b 3-4,6-11,13-14,16-32,35-40,43-45,47-58,60-68,70-71,73-88,90-92,94-95,99-100,102-106,108-110,112-114,117-121,123-135,137,140-144,147-158,160-167,169-171,175-187,191-212,215-220,222,225-234,236,238-243,245-249,251-256,259-263,266-269,273-278,280-284,287,290-292,295-301,303,306-307,309-315,318-323,325,327-328,330-332,337-339
+packages/server/src/framework-rendering/runtime-validation.ts
+  h_65360c0a690f1b 1,3-22,71
+packages/server/src/framework-rendering/runtime.ts
+  h_65360c0a690f1b 13,28-34,36-43,70-71
+packages/shared/src/manifest/contracts.ts
+  h_65360c0a690f1b 14,28-49,1521
+packages/shared/src/manifest/index.ts
+  h_65360c0a690f1b 177-202
+packages/shared/src/manifest/validation.ts
+  h_65360c0a690f1b 1-4,8-18,20-22,24-26,28-31,34-40,43-48,50,52,57-69,71-84,86,91-102,104,108,110-113,116-118,121-126,129-130,132-134,137-140,142-145,147,149-151,154,156-160,162-170,172-175,178-191,193,196-198,200-204,206,209-220,222-233,235,238,241-248,250,253-263,265,268-286,288-292,294-297,300,302-307,311-314,316,319-322,325-355,359-365,367,372-380,382,385-412
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "318af1c1e88e5fddb54c7bc2cd7838bd6c6ddb8b",
+  "prompts": {},
+  "humans": {
+    "h_65360c0a690f1b": {
+      "author": "xusd320 <xusd320@gmail.com>"
+    }
+  }
+}
