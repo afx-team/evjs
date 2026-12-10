@@ -1,0 +1,28 @@
+ARCHITECTURE.md
+  h_65360c0a690f1b 126
+packages/client/README.md
+  h_65360c0a690f1b 193-194
+packages/ev/package.json
+  h_65360c0a690f1b 107-111
+packages/ev/src/_internal/build/operations/analyze-and-materialize.ts
+  h_65360c0a690f1b 48,55-58,60
+packages/ev/src/_internal/build/operations/commands.ts
+  h_65360c0a690f1b 352
+packages/ev/src/_internal/generated/client/route-types.ts
+  h_65360c0a690f1b 1-13
+packages/ev/tests/commands.test.ts
+  h_65360c0a690f1b 9113-9117,9166-9171,9180-9185,9196-9201
+packages/ev/tests/package-surface.test.ts
+  h_65360c0a690f1b 11,17,362,785-798
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "43ad39e1ea000749525eb76c0b8850ef4e0556a7",
+  "prompts": {},
+  "humans": {
+    "h_65360c0a690f1b": {
+      "author": "xusd320 <xusd320@gmail.com>"
+    }
+  }
+}
