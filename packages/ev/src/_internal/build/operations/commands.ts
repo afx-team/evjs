@@ -209,6 +209,8 @@ export {
 interface InternalPrepareFrameworkBuildOptions<TBundlerCfg = unknown>
   extends PrepareFrameworkBuildOptions<TBundlerCfg> {
   plan?: CreateBuildPlanOptions;
+  includeFrameworkSnapshots?: boolean;
+  writeTypes?: boolean;
 }
 
 interface InternalPreparedFrameworkBuild<TBundlerCfg = unknown>
@@ -308,6 +310,7 @@ async function prepareInternalFrameworkBuild<TBundlerCfg = unknown>(
     config,
     flags,
     logger,
+    writeTypes: options.writeTypes ?? true,
     hasPlugin(pluginId) {
       return installedPluginIds.has(pluginId);
     },
@@ -337,6 +340,7 @@ async function prepareInternalFrameworkBuild<TBundlerCfg = unknown>(
         pluginSettings,
         applicationPluginSettings,
         plan: options.plan,
+        includeFrameworkSnapshots: options.includeFrameworkSnapshots,
         onAnalysis: reportGraphDiagnostics,
       });
     resolvedPluginStates = pluginStates;
@@ -379,7 +383,11 @@ export async function prepareFrameworkBuild<TBundlerCfg = unknown>(
 ): Promise<PreparedFrameworkBuild<TBundlerCfg>> {
   const cwd = options.cwd ?? process.cwd();
   return withProjectOperationLock(cwd, "prepare", async () => {
-    const prepared = await prepareInternalFrameworkBuild(userConfig, options);
+    const prepared = await prepareInternalFrameworkBuild(userConfig, {
+      ...options,
+      includeFrameworkSnapshots: true,
+      writeTypes: true,
+    });
     return {
       cwd: prepared.cwd,
       mode: prepared.mode,
@@ -450,6 +458,7 @@ export async function analyzeFrameworkBuild<TBundlerCfg = unknown>(
       bundler: options?.bundler,
       flags: options?.flags,
       requireBundler: true,
+      writeTypes: false,
     });
     let result: BundlerAnalyzeResult;
     try {

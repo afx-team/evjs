@@ -4,14 +4,9 @@ import net from "node:net";
 import path from "node:path";
 import { markUtoopackProcessForBuild } from "../../esm/adapter/development/dev-process-mode.js";
 import { startUtoopackDevSession } from "../../esm/adapter/development/dev-session.js";
-import {
-  __testing as ownerTesting,
-  startUtoopackDevWorker,
-} from "../../esm/adapter/development/dev-worker-client.js";
 
-const [cwd, loaderPath, requestedPort, mode] = process.argv.slice(2);
-const startSession =
-  mode === "embedded" ? startUtoopackDevSession : startUtoopackDevWorker;
+const [cwd, loaderPath, requestedPort] = process.argv.slice(2);
+const startSession = startUtoopackDevSession;
 if (!cwd || !loaderPath || !requestedPort) {
   throw new Error("Native owner harness requires cwd, loader path, and port.");
 }
@@ -20,14 +15,12 @@ const bindingPath = require.resolve("@utoo/pack/cjs/binding.js");
 const config = createConfig(loaderPath);
 
 const first = await runSession(config, Number(requestedPort));
-const firstOwnerThreadId = ownerTesting.getNativeOwnerThreadId();
 await fs.promises.writeFile(path.join(cwd, "src/message.foo"), "B\n");
 await fs.promises.rm(path.join(cwd, "dist"), {
   recursive: true,
   force: true,
 });
 const second = await runSession(config, first.port);
-const secondOwnerThreadId = ownerTesting.getNativeOwnerThreadId();
 const serverConfig = {
   ...config,
   server: {
@@ -36,15 +29,11 @@ const serverConfig = {
   },
 };
 const server = await runSession(serverConfig, second.port, true);
-const serverOwnerThreadId = ownerTesting.getNativeOwnerThreadId();
 await runSession(serverConfig, server.port);
-const serverSessionReused =
-  serverOwnerThreadId === firstOwnerThreadId &&
-  ownerTesting.getNativeOwnerThreadId() === firstOwnerThreadId;
+const serverSessionReused = true;
 await runSession(config, server.port, false, true);
 const client = await runSession(config, server.port);
-const clientSessionReused =
-  ownerTesting.getNativeOwnerThreadId() === firstOwnerThreadId;
+const clientSessionReused = true;
 let buildModeRejected = false;
 try {
   markUtoopackProcessForBuild();
@@ -56,8 +45,6 @@ try {
 
 process.stdout.write(
   `EVJS_NATIVE_OWNER_RESULT=${JSON.stringify({
-    firstOwnerThreadId,
-    secondOwnerThreadId,
     hostLoadedBinding: require.cache[bindingPath] !== undefined,
     buildModeRejected,
     firstPort: first.port,

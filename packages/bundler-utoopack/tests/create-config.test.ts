@@ -978,8 +978,8 @@ describe("createUtoopackConfig", () => {
 
     expect(utoopackConfig.server?.entry).toBe("./.ev/entries/server.ts");
     expect(utoopackConfig.server?.function).toEqual({
-      clientProxy: "@evjs/ev/_internal/client/server-functions",
-      serverRegister: "@evjs/ev/_internal/server/server-reference",
+      clientProxy: "@evjs/ev/_internal/client/api-transport",
+      serverRegister: "@evjs/ev/_internal/server",
     });
   });
 
@@ -1003,8 +1003,8 @@ describe("createUtoopackConfig", () => {
     );
 
     expect(utoopackConfig.server?.function).toEqual({
-      clientProxy: "@evjs/ev/_internal/client/server-functions",
-      serverRegister: "@evjs/ev/_internal/server/server-reference",
+      clientProxy: "@evjs/ev/_internal/client/api-transport",
+      serverRegister: "@evjs/ev/_internal/server",
     });
   });
 
@@ -1123,6 +1123,7 @@ describe("createUtoopackConfig", () => {
         mode: "development",
         config,
         logger: {} as never,
+        writeTypes: true,
         hasPlugin: () => false,
         getPluginIRState: () => undefined,
         addWatchFile() {},
@@ -1588,7 +1589,7 @@ describe("createUtoopackConfig", () => {
     }> = [
       {
         expected:
-          'Utoopack server.function.clientProxy "./plugin-client-proxy" must remain the framework-owned value "@evjs/ev/_internal/client/server-functions"',
+          'Utoopack server.function.clientProxy "./plugin-client-proxy" must remain the framework-owned value "@evjs/ev/_internal/client/api-transport"',
         mutate(config) {
           if (config.server?.function) {
             config.server.function.clientProxy = "./plugin-client-proxy";
@@ -1597,7 +1598,7 @@ describe("createUtoopackConfig", () => {
       },
       {
         expected:
-          'Utoopack server.function.serverRegister <unset> must remain the framework-owned value "@evjs/ev/_internal/server/server-reference"',
+          'Utoopack server.function.serverRegister <unset> must remain the framework-owned value "@evjs/ev/_internal/server"',
         mutate(config) {
           if (config.server?.function) {
             delete config.server.function.serverRegister;
@@ -1890,6 +1891,7 @@ function createPlan(
       mode,
       config,
       logger: {} as never,
+      writeTypes: true,
       hasPlugin: () => false,
       getPluginIRState: () => undefined,
       addWatchFile() {},

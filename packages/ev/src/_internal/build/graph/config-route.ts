@@ -92,6 +92,7 @@ export async function createConfigRouteGraph(
   cwd: string,
   beforeSourceRead?: (file: string) => void,
   onSourceDependency?: (file: string) => void,
+  options?: { skipValidation?: boolean },
 ): Promise<CoreGraph> {
   assertConfigRouteGraphConfig(config);
 
@@ -173,7 +174,9 @@ export async function createConfigRouteGraph(
     serverFunctions: [],
     serverRoutes: [],
   };
-  assertCoreGraph(coreGraph, "application-route CoreGraph");
+  if (!options?.skipValidation) {
+    assertCoreGraph(coreGraph, "application-route CoreGraph");
+  }
   return coreGraph;
 }
 

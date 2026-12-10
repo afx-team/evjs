@@ -25,7 +25,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { withPageRoutingDefaults } from "../../ev/esm/_internal/build/discovery/convention-config.js";
 import { createClientRuntime } from "../../ev/src/_internal/build/output/framework-runtime.js";
 import { createUtoopackConfig } from "../src/adapter/config/create-config.js";
-import type { UtoopackDevWorkerOptions } from "../src/adapter/development/dev-worker-protocol.js";
+import type { UtoopackDevWorkerOptions } from "../src/adapter/development/dev-session.js";
 import { utoopackAdapter } from "../src/adapter/index.js";
 
 const utoopackMock = vi.hoisted(() => ({
@@ -477,6 +477,7 @@ function createFrameworkCallbacks(options: {
             cwd: options.cwd,
             config: options.config,
             logger: console as never,
+            writeTypes: true,
             hasPlugin: () => false,
             getPluginIRState: () => undefined,
             addWatchFile() {},

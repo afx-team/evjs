@@ -53,6 +53,7 @@ export interface ApplyPluginSettingsOptions {
   readonly applicationSettings?: CoreApplicationPluginSettings;
   readonly canonicalPages?: Readonly<Record<string, ResolvedPageFileConfig>>;
   readonly session?: PluginSettingsResolutionSession;
+  readonly skipValidation?: boolean;
 }
 
 /** Collect every installed plugin and any public owner contracts it declares. */
@@ -182,7 +183,9 @@ export function applyPluginSettings(
     pages,
     plugins: cloneCatalog(registry.catalog),
   };
-  assertCoreGraph(resolved, "resolved plugin settings");
+  if (!options.skipValidation) {
+    assertCoreGraph(resolved, "resolved plugin settings");
+  }
   return resolved;
 }
 

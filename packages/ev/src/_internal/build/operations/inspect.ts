@@ -246,6 +246,7 @@ export async function inspectFrameworkBuild<TBundlerCfg = unknown>(
     config,
     flags,
     logger,
+    writeTypes: false,
     hasPlugin(pluginId) {
       return installedPluginIds.has(pluginId);
     },

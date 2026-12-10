@@ -1,22 +1,16 @@
 import {
   BUILD_IDENTIFIER_DESCRIPTION,
-  findBestPageRoute,
-  formatContentTypeHeaderValue,
   isBuildIdentifier,
   isHeadersInit,
   isHttpBodyStatus,
-  isRscFlightContentType,
   isTextHtmlContentType,
-  normalizeRoutePathname,
   pageRoutePathMatches,
-  RSC_FLIGHT_CONTENT_TYPE,
   type RscFlightRequestPageUrlError,
   resolveRscFlightRequestPageUrl,
   TEXT_HTML_UTF8_CONTENT_TYPE,
 } from "@evjs/shared";
-import { tryGetContext } from "hono/context-storage";
 import { textResponse } from "../shared/responses.js";
-import { formatUnknownError, isRecord } from "../shared/validation.js";
+import { isRecord } from "../shared/validation.js";
 import {
   createFrameworkErrorResponse,
   reportFrameworkError,
@@ -31,23 +25,30 @@ import {
   splitHtmlForPprStream,
 } from "./ppr-html.js";
 import {
-  createDefaultPprRegionCache,
-  DEFAULT_PPR_REGION_CACHE_MAX_ENTRIES,
+  applyPprPageCacheHeaders,
+  applyPprRegionCache,
+  createPprRegionCacheKey,
+  readPprRegionCache,
+  requestAllowsSharedPprCache,
+  responseAllowsSharedPprCache,
+  schedulePprRegionRevalidation,
 } from "./ppr-region-cache.js";
+import {
+  createRouteHtmlDocumentPath,
+  isStaticPagePath,
+  matchFrameworkPageRoute,
+  pageUrlMatchesPage,
+  toRuntimePathname,
+  withoutResponseBody,
+} from "./rsc-flight.js";
 import type {
   FrameworkPageRuntime,
   FrameworkRenderCoordinatorOptions,
-  FrameworkRouteRuntime,
   FrameworkRuntime,
   FrameworkServerModuleLoader,
   FrameworkServerOptions,
   ModuleRenderCoordinatorOptions,
   PprCachePolicy,
-  PprRegionCache,
-  PprRegionCacheEntry,
-  RscCoordinator,
-  RscFlightContext,
-  RscFlightHandler,
   ServerRenderContext,
   ServerRenderCoordinator,
   ServerRendererModule,
@@ -65,6 +66,8 @@ import {
   getFrameworkRuntimePages,
   getFrameworkRuntimeRoutes,
 } from "./runtime-validation.js";
+
+export { handleRscFlightRequest } from "./rsc-flight.js";
 
 export type {
   FrameworkAssetGroup,
@@ -111,22 +114,6 @@ interface PprRegionMatch {
   pageId: string;
   regionId: string;
   pageUrl?: string;
-}
-
-const pprRegionCaches = new WeakMap<FrameworkServerOptions, PprRegionCache>();
-const pprRegionRevalidations = new WeakMap<
-  FrameworkServerOptions,
-  Set<string>
->();
-
-interface PprRegionCacheWriteOptions {
-  allowSharedCache: boolean;
-  store: boolean;
-}
-
-interface PprRegionCacheRead {
-  response: Response;
-  state: "fresh" | "stale";
 }
 
 interface PprRegionNormalizeOptions {
@@ -743,129 +730,6 @@ async function renderFreshPprRegionResponse(
   );
 }
 
-export async function handleRscFlightRequest(
-  options: FrameworkServerOptions,
-  request: Request,
-): Promise<Response | undefined> {
-  if (!options.rsc) return undefined;
-
-  const rscEndpoint = options.runtime.runtime.server.rsc;
-  if (!rscEndpoint) return undefined;
-  const rscPath = toRuntimePathname(rscEndpoint);
-
-  const url = new URL(request.url);
-  if (!pageRoutePathMatches(rscPath, url.pathname)) {
-    return undefined;
-  }
-
-  if (request.method !== "GET" && request.method !== "HEAD") {
-    return textResponse("Method Not Allowed", 405, {
-      Allow: "GET, HEAD",
-    });
-  }
-
-  let ctx: RscFlightContext;
-  try {
-    ctx = {
-      request,
-      runtime: options.runtime,
-      ...createRscFlightPageContext(options.runtime, url),
-    };
-  } catch (error) {
-    if (error instanceof RscFlightRequestError) {
-      const response = textResponse(error.message, 400);
-      return request.method === "HEAD"
-        ? withoutResponseBody(response)
-        : response;
-    }
-    throw error;
-  }
-
-  const validationError = validateRscFlightContext(ctx);
-  if (validationError) {
-    return request.method === "HEAD"
-      ? withoutResponseBody(validationError)
-      : validationError;
-  }
-
-  const coordinator = normalizeRscCoordinator(options.rsc);
-  if (coordinator.match) {
-    let match: boolean;
-    try {
-      match = toRscCoordinatorMatch(
-        await coordinator.match(ctx),
-        "RSC Flight coordinator",
-      );
-    } catch (error) {
-      const response = createFrameworkErrorResponse(
-        "RSC Flight match failed",
-        error,
-      );
-      return request.method === "HEAD"
-        ? withoutResponseBody(response)
-        : response;
-    }
-    if (!match) {
-      const response = textResponse(
-        `[evjs] No RSC Flight coordinator matched page "${ctx.pageId}".`,
-        404,
-      );
-      return request.method === "HEAD"
-        ? withoutResponseBody(response)
-        : response;
-    }
-  }
-
-  try {
-    const response = await coordinator.renderFlight(ctx);
-    assertRscFlightResponse(response, "RSC Flight coordinator renderFlight()");
-    const cacheSafeResponse = withDefaultRscFlightCacheHeaders(response);
-    return request.method === "HEAD"
-      ? withoutResponseBody(cacheSafeResponse)
-      : cacheSafeResponse;
-  } catch (error) {
-    const response = createFrameworkErrorResponse(
-      "RSC Flight render failed",
-      error,
-    );
-    return request.method === "HEAD" ? withoutResponseBody(response) : response;
-  }
-}
-
-function createRscFlightPageContext(
-  runtime: FrameworkRuntime,
-  url: URL,
-): Pick<
-  RscFlightContext,
-  "pageUrl" | "pageId" | "page" | "rscPage" | "renderer"
-> {
-  const pageId = url.searchParams.get("page") ?? undefined;
-  const page = pageId ? getFrameworkRuntimePages(runtime)[pageId] : undefined;
-  const rscPage = pageId ? runtime.rsc?.pages?.[pageId] : undefined;
-  const renderer = rscPage?.renderer
-    ? runtime.server?.renderers?.[rscPage.renderer]
-    : undefined;
-  const pageUrl = resolveRscFlightPageUrl(url);
-
-  return {
-    pageUrl,
-    pageId,
-    page,
-    rscPage,
-    renderer,
-  };
-}
-
-function resolveRscFlightPageUrl(url: URL): string | undefined {
-  const result = resolveRscFlightRequestPageUrl(url);
-  if (result.error) {
-    throw new RscFlightRequestError(
-      formatRscFlightRequestPageUrlError(result.error),
-    );
-  }
-  return result.value;
-}
-
 function withPprRegionPageUrl(
   runtime: FrameworkRuntime,
   match: PprRegionMatch,
@@ -929,10 +793,6 @@ function getPprRegionPagePaths(
     : paths;
 }
 
-function isStaticPagePath(pathname: string): boolean {
-  return !/(^|\/)(?:[$:]|[*])/.test(pathname);
-}
-
 function resolvePprRegionPageUrl(url: URL): string | undefined {
   const result = resolveRscFlightRequestPageUrl(url);
   if (result.error) {
@@ -956,101 +816,6 @@ function formatPprRegionRequestPageUrlError(
   }
 }
 
-class RscFlightRequestError extends Error {}
-
-function formatRscFlightRequestPageUrlError(
-  error: RscFlightRequestPageUrlError,
-): string {
-  switch (error) {
-    case "not-absolute-path":
-      return '[evjs] RSC Flight request url must be an absolute path starting with "/".';
-    case "invalid-path":
-      return "[evjs] RSC Flight request url is not a valid URL path.";
-    case "cross-origin-or-hash":
-      return "[evjs] RSC Flight request url must stay on the same origin and must not include a hash.";
-  }
-}
-
-function validateRscFlightContext(ctx: RscFlightContext): Response | undefined {
-  if (!ctx.pageId) {
-    return textResponse(
-      "[evjs] RSC Flight request is missing the page query parameter.",
-      400,
-    );
-  }
-  if (!isBuildIdentifier(ctx.pageId)) {
-    return textResponse(
-      `[evjs] RSC Flight request page query parameter must contain only ${BUILD_IDENTIFIER_DESCRIPTION}.`,
-      400,
-    );
-  }
-
-  if (!ctx.page) {
-    return textResponse(
-      `[evjs] RSC page "${ctx.pageId}" is not in the runtime.`,
-      404,
-    );
-  }
-
-  if (ctx.pageUrl && !rscFlightPageUrlMatchesPage(ctx)) {
-    return textResponse(
-      `[evjs] RSC Flight request url does not match page "${ctx.pageId}".`,
-      400,
-    );
-  }
-
-  if (ctx.page.componentModel !== "rsc") {
-    return textResponse(
-      `[evjs] Page "${ctx.pageId}" is not configured with componentModel: "rsc".`,
-      404,
-    );
-  }
-
-  if (!ctx.rscPage) {
-    return textResponse(
-      `[evjs] RSC page "${ctx.pageId}" has no RSC runtime metadata.`,
-      501,
-    );
-  }
-
-  if (!ctx.renderer) {
-    return textResponse(
-      `[evjs] RSC page "${ctx.pageId}" has no loadable RSC renderer.`,
-      501,
-    );
-  }
-
-  return undefined;
-}
-
-function rscFlightPageUrlMatchesPage(ctx: RscFlightContext): boolean {
-  if (!ctx.pageUrl || !ctx.pageId) return true;
-  return pageUrlMatchesPage(ctx.runtime, ctx.pageId, ctx.page, ctx.pageUrl);
-}
-
-function pageUrlMatchesPage(
-  runtime: FrameworkRuntime,
-  pageId: string,
-  page: FrameworkPageRuntime | undefined,
-  pageUrl: string,
-): boolean {
-  const pathname = new URL(pageUrl).pathname;
-  const pageRoutes = getFrameworkRuntimeRoutes(runtime).filter(
-    (route) => route.pageId === pageId,
-  );
-
-  if (pageRoutes.length > 0) {
-    if (runtime.routing.kind === "mpa") {
-      return matchFrameworkPageRoute(runtime, pathname)?.pageId === pageId;
-    }
-    return pageRoutes.some((route) =>
-      pageRoutePathMatches(route.path, pathname),
-    );
-  }
-
-  return page?.path ? pageRoutePathMatches(page.path, pathname) : true;
-}
-
 function normalizeRenderCoordinator(
   render: ServerRenderHandler | ServerRenderCoordinator,
 ): ServerRenderCoordinator {
@@ -1060,61 +825,6 @@ function normalizeRenderCoordinator(
     };
   }
   return render;
-}
-
-function normalizeRscCoordinator(
-  rsc: RscFlightHandler | RscCoordinator,
-): RscCoordinator {
-  if (typeof rsc === "function") {
-    return {
-      renderFlight: rsc,
-    };
-  }
-  return rsc;
-}
-
-function withDefaultRscFlightCacheHeaders(response: Response): Response {
-  if (response.headers.has("Cache-Control")) return response;
-
-  const headers = new Headers(response.headers);
-  headers.set("Cache-Control", "no-store");
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
-}
-
-function assertRscFlightResponse(
-  value: unknown,
-  source: string,
-): asserts value is Response {
-  if (!(value instanceof Response)) {
-    throw new Error(`[evjs] ${source} must return a Response.`);
-  }
-  if (!value.ok) return;
-
-  const contentType = value.headers.get("Content-Type");
-  if (!isRscFlightContentType(contentType)) {
-    throw new Error(
-      `[evjs] ${source} must return Content-Type "${RSC_FLIGHT_CONTENT_TYPE}"; received ${formatContentTypeHeaderValue(
-        contentType,
-      )}.`,
-    );
-  }
-}
-
-function toRscCoordinatorMatch(value: unknown, source: string): boolean {
-  if (typeof value === "boolean") return value;
-  throw new Error(`[evjs] ${source} match() must return a boolean.`);
-}
-
-function withoutResponseBody(response: Response): Response {
-  return new Response(null, {
-    status: response.status,
-    statusText: response.statusText,
-    headers: response.headers,
-  });
 }
 
 function createRendererRegistryFromRuntime(
@@ -1316,41 +1026,6 @@ function isServerRenderContext(value: unknown): value is ServerRenderContext {
   );
 }
 
-function matchRoute(
-  routes: FrameworkRouteRuntime[],
-  pathname: string,
-): FrameworkRouteRuntime | undefined {
-  return findBestPageRoute(routes, pathname);
-}
-
-function matchFrameworkPageRoute(
-  runtime: FrameworkRuntime,
-  pathname: string,
-): FrameworkRouteRuntime | undefined {
-  const routes = getFrameworkRuntimeRoutes(runtime);
-  if (runtime.routing.kind === "spa") return matchRoute(routes, pathname);
-  if (!pathname.endsWith(".html")) return undefined;
-
-  const direct = matchRoute(routes, pathname);
-  if (direct) return direct;
-
-  return routes.find((route) => {
-    const documentPath = createRouteHtmlDocumentPath(route.path);
-    return documentPath ? pageRoutePathMatches(documentPath, pathname) : false;
-  });
-}
-
-function createRouteHtmlDocumentPath(pathname: string): string | undefined {
-  if (!isStaticPagePath(pathname)) return undefined;
-  const normalizedPath = normalizeRoutePathname(pathname);
-  if (normalizedPath === "/") return "/index.html";
-
-  const segments = normalizedPath.slice(1).split("/");
-  const last = segments.at(-1);
-  if (!last) return undefined;
-  return `/${[...segments.slice(0, -1), `${last}.html`].join("/")}`;
-}
-
 function matchPprRegion(
   runtime: FrameworkRuntime,
   pathname: string,
@@ -1413,384 +1088,6 @@ function decodePprRegionPathSegment(
 
 class PprRegionRequestError extends Error {}
 
-function createPprRegionCacheKey(
-  request: Request,
-  match: PprRegionMatch,
-): string {
-  const url = new URL(match.pageUrl ?? request.url, request.url);
-  const sortedParams = new URLSearchParams(url.search);
-  sortedParams.sort();
-  const serializedParams = sortedParams.toString();
-  const canonicalSearch = serializedParams ? `?${serializedParams}` : "";
-  return JSON.stringify([
-    match.pageId,
-    match.regionId,
-    url.origin,
-    normalizeRoutePathname(url.pathname),
-    canonicalSearch,
-  ]);
-}
-
-async function readPprRegionCache(
-  options: FrameworkServerOptions,
-  key: string,
-  policy: PprCachePolicy,
-): Promise<PprRegionCacheRead | undefined> {
-  const revalidate = getPprRegionRevalidate(policy);
-  if (revalidate === undefined) return undefined;
-
-  const cache = getPprRegionCache(options);
-  const cached = await getPprRegionCacheEntry(cache, key);
-  if (!cached) return undefined;
-  const headers = new Headers(cached.headers);
-  if (!responseAllowsSharedPprCache(headers)) {
-    await deletePprRegionCacheEntry(cache, key);
-    return undefined;
-  }
-  const now = Date.now();
-  const isFresh = cached.expiresAt > now;
-  const isStale =
-    !isFresh && cached.staleUntil !== undefined && cached.staleUntil > now;
-  if (!isFresh && !isStale) {
-    await deletePprRegionCacheEntry(cache, key);
-    return undefined;
-  }
-
-  headers.set("x-evjs-cache", isFresh ? "HIT" : "STALE");
-  return {
-    state: isFresh ? "fresh" : "stale",
-    response: new Response(cached.body.slice(0), {
-      status: cached.status,
-      statusText: cached.statusText,
-      headers,
-    }),
-  };
-}
-
-async function applyPprRegionCache(
-  options: FrameworkServerOptions,
-  key: string,
-  policy: PprCachePolicy,
-  response: Response,
-  writeOptions: PprRegionCacheWriteOptions,
-): Promise<Response> {
-  const headers = new Headers(response.headers);
-  const revalidate = getPprRegionRevalidate(policy);
-  const canUseSharedCache = responseAllowsSharedPprCache(headers);
-  if (!writeOptions.allowSharedCache || !canUseSharedCache) {
-    if (writeOptions.allowSharedCache && !canUseSharedCache) {
-      await deletePprRegionCacheEntry(getPprRegionCache(options), key);
-    }
-    applyPrivatePprCacheHeaders(headers);
-    return new Response(response.body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers,
-    });
-  }
-
-  if (revalidate === undefined) {
-    if (!headers.has("Cache-Control")) {
-      headers.set("Cache-Control", "no-store");
-    }
-    return new Response(response.body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers,
-    });
-  }
-
-  if (!headers.has("Cache-Control")) {
-    headers.set(
-      "Cache-Control",
-      createRevalidateCacheControl(
-        revalidate,
-        getPprStaleWhileRevalidate(options),
-      ),
-    );
-  }
-  headers.set("x-evjs-cache", "MISS");
-
-  if (!writeOptions.store) {
-    return new Response(response.body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers,
-    });
-  }
-
-  const body = await response.arrayBuffer();
-  if (response.ok) {
-    const now = Date.now();
-    const staleWhileRevalidate = getPprStaleWhileRevalidate(options);
-    const entry: PprRegionCacheEntry = {
-      expiresAt: now + revalidate * 1000,
-      ...(staleWhileRevalidate > 0
-        ? { staleUntil: now + (revalidate + staleWhileRevalidate) * 1000 }
-        : {}),
-      status: response.status,
-      statusText: response.statusText,
-      headers: [...headers.entries()].filter(
-        ([name]) => name.toLowerCase() !== "x-evjs-cache",
-      ),
-      body,
-    };
-    await setPprRegionCacheEntry(getPprRegionCache(options), key, entry);
-  }
-
-  return new Response(body.slice(0), {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
-}
-
-function getPprRegionRevalidate(policy: PprCachePolicy): number | undefined {
-  if (policy === "no-store") return undefined;
-  if (!Number.isInteger(policy.revalidate) || policy.revalidate <= 0) {
-    return undefined;
-  }
-  return policy.revalidate;
-}
-
-function getPprStaleWhileRevalidate(options: FrameworkServerOptions): number {
-  const value = options.ppr?.staleWhileRevalidate;
-  return typeof value === "number" && Number.isInteger(value) && value > 0
-    ? value
-    : 0;
-}
-
-function createRevalidateCacheControl(
-  revalidate: number,
-  staleWhileRevalidate = 0,
-): string {
-  return staleWhileRevalidate > 0
-    ? `s-maxage=${revalidate}, stale-while-revalidate=${staleWhileRevalidate}`
-    : `s-maxage=${revalidate}`;
-}
-
-function getPprRegionCache(options: FrameworkServerOptions): PprRegionCache {
-  if (options.ppr?.regionCache) return options.ppr.regionCache;
-
-  let cache = pprRegionCaches.get(options);
-  if (!cache) {
-    cache = createDefaultPprRegionCache(
-      options.ppr?.maxRegionCacheEntries ??
-        DEFAULT_PPR_REGION_CACHE_MAX_ENTRIES,
-    );
-    pprRegionCaches.set(options, cache);
-  }
-  return cache;
-}
-
-async function getPprRegionCacheEntry(
-  cache: PprRegionCache,
-  key: string,
-): Promise<PprRegionCacheEntry | undefined> {
-  try {
-    return await cache.get(key);
-  } catch (error) {
-    console.error(
-      `[evjs] PPR region cache get failed for "${key}": ${formatUnknownError(error)}`,
-    );
-    return undefined;
-  }
-}
-
-async function setPprRegionCacheEntry(
-  cache: PprRegionCache,
-  key: string,
-  entry: PprRegionCacheEntry,
-): Promise<void> {
-  try {
-    await cache.set(key, entry);
-  } catch (error) {
-    console.error(
-      `[evjs] PPR region cache set failed for "${key}": ${formatUnknownError(error)}`,
-    );
-  }
-}
-
-async function deletePprRegionCacheEntry(
-  cache: PprRegionCache,
-  key: string,
-): Promise<void> {
-  try {
-    await cache.delete?.(key);
-  } catch (error) {
-    console.error(
-      `[evjs] PPR region cache delete failed for "${key}": ${formatUnknownError(error)}`,
-    );
-  }
-}
-
-function schedulePprRegionRevalidation(
-  options: FrameworkServerOptions,
-  key: string,
-  task: () => Promise<unknown>,
-): void {
-  let active = pprRegionRevalidations.get(options);
-  if (!active) {
-    active = new Set();
-    pprRegionRevalidations.set(options, active);
-  }
-  if (active.has(key)) return;
-  active.add(key);
-
-  const promise = Promise.resolve()
-    .then(task)
-    .catch((error) => {
-      console.error(
-        `[evjs] PPR region stale revalidation failed for "${key}": ${formatUnknownError(error)}`,
-      );
-    })
-    .finally(() => {
-      active.delete(key);
-    });
-
-  waitUntilPprRegionRevalidation(promise);
-}
-
-function waitUntilPprRegionRevalidation(promise: Promise<unknown>): void {
-  try {
-    const context = tryGetContext();
-    const executionCtx = context?.executionCtx as
-      | { waitUntil?: (p: Promise<unknown>) => void }
-      | undefined;
-    executionCtx?.waitUntil?.(promise);
-  } catch {
-    // Hono only exposes executionCtx in runtimes that provide waitUntil.
-  }
-}
-
-function applyPprPageCacheHeaders(
-  headers: Headers,
-  page: FrameworkPageRuntime,
-  options: FrameworkServerOptions,
-  allowSharedCache: boolean,
-): void {
-  if (!allowSharedCache || !responseAllowsSharedPprCache(headers)) {
-    applyPrivatePprCacheHeaders(headers);
-    return;
-  }
-  if (headers.has("Cache-Control")) return;
-
-  const cacheControl = getPprPageCacheControl(page, options);
-  if (cacheControl) {
-    headers.set("Cache-Control", cacheControl);
-  }
-}
-
-function requestAllowsSharedPprCache(request: Request): boolean {
-  return (
-    !request.headers.has("Cookie") && !request.headers.has("Authorization")
-  );
-}
-
-function responseAllowsSharedPprCache(headers: Headers): boolean {
-  return (
-    !headers.has("Set-Cookie") &&
-    !hasCacheControlDirective(headers, "private") &&
-    !hasCacheControlDirective(headers, "no-store") &&
-    !hasCacheControlDirective(headers, "no-cache") &&
-    !hasZeroCacheFreshness(headers) &&
-    !hasHeaderToken(headers, "Pragma", "no-cache") &&
-    !hasRestrictiveVaryHeader(headers)
-  );
-}
-
-function hasRestrictiveVaryHeader(headers: Headers): boolean {
-  const vary = headers.get("Vary");
-  if (!vary) return false;
-
-  const tokens = vary
-    .split(",")
-    .map((token) => token.trim().toLowerCase())
-    .filter((token) => token.length > 0);
-  if (tokens.length === 0) return false;
-  return tokens.some((token) => token !== "accept-encoding");
-}
-
-function hasCacheControlDirective(
-  headers: Headers,
-  name: "no-cache" | "no-store" | "private",
-): boolean {
-  const value = headers.get("Cache-Control");
-  if (!value) return false;
-
-  return value.split(",").some((directive) => {
-    const separator = directive.indexOf("=");
-    const directiveName = (
-      separator === -1 ? directive : directive.slice(0, separator)
-    )
-      .trim()
-      .toLowerCase();
-    return directiveName === name;
-  });
-}
-
-function hasZeroCacheFreshness(headers: Headers): boolean {
-  const value = headers.get("Cache-Control");
-  if (!value) return false;
-
-  return value.split(",").some((directive) => {
-    const separator = directive.indexOf("=");
-    if (separator === -1) return false;
-    const name = directive.slice(0, separator).trim().toLowerCase();
-    if (name !== "max-age" && name !== "s-maxage") return false;
-    const seconds = directive
-      .slice(separator + 1)
-      .trim()
-      .replace(/^"|"$/g, "");
-    return /^\d+$/.test(seconds) && Number(seconds) === 0;
-  });
-}
-
-function hasHeaderToken(
-  headers: Headers,
-  header: "Pragma",
-  token: string,
-): boolean {
-  return (
-    headers
-      .get(header)
-      ?.split(",")
-      .some((value) => value.trim().toLowerCase() === token) ?? false
-  );
-}
-
-function applyPrivatePprCacheHeaders(headers: Headers): void {
-  if (
-    hasCacheControlDirective(headers, "private") ||
-    hasCacheControlDirective(headers, "no-store")
-  ) {
-    return;
-  }
-  headers.set("Cache-Control", "private, no-store");
-}
-
-function getPprPageCacheControl(
-  page: FrameworkPageRuntime,
-  options: FrameworkServerOptions,
-): string | undefined {
-  if (!page.ppr) return undefined;
-
-  const regions = Object.values(page.ppr.regions);
-  if (regions.length === 0) return "no-store";
-
-  let minRevalidate = Number.POSITIVE_INFINITY;
-  for (const region of regions) {
-    const revalidate = getPprRegionRevalidate(region.cache ?? "no-store");
-    if (revalidate === undefined) return "no-store";
-    minRevalidate = Math.min(minRevalidate, revalidate);
-  }
-
-  return createRevalidateCacheControl(
-    minRevalidate,
-    getPprStaleWhileRevalidate(options),
-  );
-}
-
 function isPatchablePprRegionResponse(
   response: Response | undefined,
 ): response is Response {
@@ -1850,10 +1147,6 @@ function removeStaleBodyHeaders(headers: Headers): void {
 
 function joinPath(base: string, segment: string): string {
   return `${base.replace(/\/+$/, "")}/${segment.replace(/^\/+/, "")}`;
-}
-
-function toRuntimePathname(endpoint: string): string {
-  return endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
 }
 
 function toResponse(result: unknown, source: string): Response {

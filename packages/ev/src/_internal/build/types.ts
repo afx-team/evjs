@@ -26,9 +26,9 @@ export interface TransformOptions {
  */
 export const SERVER_FUNCTION_TRANSFORM_RUNTIME = {
   /** Module path for generated client-side server reference stubs. */
-  clientModule: "@evjs/ev/_internal/client/server-functions",
+  clientModule: "@evjs/ev/_internal/client/api-transport",
   /** Client-side server reference factory (RSC convention). */
   createServerReference: "createServerReference",
   /** Action-ID metadata bridge required by Utoopack's server transform. */
-  serverModule: "@evjs/ev/_internal/server/server-reference",
+  serverModule: "@evjs/ev/_internal/server",
 } as const;

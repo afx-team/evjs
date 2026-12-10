@@ -57,30 +57,10 @@ function Component() {
 }
 
 describe("generated MPA entry", () => {
-  it.each([
-    ["index", "build-a", "/index.js", false],
-    ["index", "build-a", null, true],
-    ["other", "build-a", "/other.js", true],
-    ["index", "build-b", "/other.js", true],
-  ] as const)("registers the current Page module and lets it unmount its root", async (id, build, href, readsManifest) => {
+  it("mounts the page directly without reading runtime manifest DOM or a shell registry", async () => {
     const mountPoint = { getAttribute: () => null } as unknown as Element;
-    const attributes: Record<string, string | null> = {
-      "data-evjs-id": id,
-      "data-evjs-build": build,
-      "data-evjs-page-module": href,
-    };
-    const getElementById = vi.fn(() => ({
-      textContent:
-        '{"routing":{"kind":"mpa","pages":{"index":{"module":{"href":"/index.js"}}}}}',
-    }));
-    vi.stubGlobal("__EVJS_SHELL_MODULES__", {});
-    vi.stubGlobal("location", { href: "https://example.test/" });
+    const getElementById = vi.fn();
     vi.stubGlobal("document", {
-      documentElement: {
-        getAttribute: (name: string) => attributes[name] ?? null,
-      },
-      currentScript: null,
-      scripts: [],
       getElementById,
     });
     calls.length = 0;
@@ -94,12 +74,9 @@ describe("generated MPA entry", () => {
       },
       "https://example.test/shared.js",
     );
-    expect(
-      globalThis.__EVJS_SHELL_MODULES__?.["https://example.test/index.js"],
-    ).toBe(mod);
     await mod.unmount?.(mountPoint, {} as never);
     expect(calls).toEqual(["createRoot", "render", "unmount"]);
-    expect(getElementById).toHaveBeenCalledTimes(readsManifest ? 1 : 0);
+    expect(getElementById).not.toHaveBeenCalled();
   });
 });
 

@@ -29,9 +29,8 @@ afterEach(async () => {
 });
 
 describe("Utoopack single native-owner Session replacement", () => {
-  it.each(
-    supportsEmbeddedDev() ? ["worker", "embedded"] : ["worker"],
-  )("replaces Projects using the %s owner", async (mode) => {
+  it("replaces Projects using the embedded owner", async () => {
+    expect(supportsEmbeddedDev()).toBe(true);
     const cwd = await fs.promises.mkdtemp(
       path.join(os.tmpdir(), "evjs-utoopack-native-owner-"),
     );
@@ -53,7 +52,7 @@ describe("Utoopack single native-owner Session replacement", () => {
 
     const { stdout } = await execFileAsync(
       process.execPath,
-      [harnessPath, cwd, loaderPath, String(port), mode],
+      [harnessPath, cwd, loaderPath, String(port)],
       {
         env: {
           ...process.env,
@@ -71,8 +70,6 @@ describe("Utoopack single native-owner Session replacement", () => {
     const result = JSON.parse(
       resultLine?.slice("EVJS_NATIVE_OWNER_RESULT=".length) ?? "null",
     ) as {
-      firstOwnerThreadId: number;
-      secondOwnerThreadId: number;
       hostLoadedBinding: boolean;
       buildModeRejected: boolean;
       serverPublicationClosed: boolean;
@@ -80,15 +77,12 @@ describe("Utoopack single native-owner Session replacement", () => {
       clientPublicationClosed: boolean;
     };
     expect(result).toMatchObject({
-      hostLoadedBinding: mode === "embedded",
+      hostLoadedBinding: true,
       buildModeRejected: true,
       serverPublicationClosed: true,
       serverSessionReused: true,
       clientPublicationClosed: true,
     });
-    if (mode === "embedded") expect(result.firstOwnerThreadId).toBeUndefined();
-    else expect(result.firstOwnerThreadId).toBeGreaterThan(0);
-    expect(result.secondOwnerThreadId).toBe(result.firstOwnerThreadId);
 
     const { stdout: hostPreloadStdout } = await execFileAsync(
       process.execPath,
@@ -99,7 +93,7 @@ describe("Utoopack single native-owner Session replacement", () => {
       },
     );
     expect(hostPreloadStdout).toContain(
-      "host process already loaded @utoo/pack's native binding",
+      "Another runtime owns the Utoopack native binding",
     );
 
     const loaderRuns = (await fs.promises.readFile(loaderLogPath, "utf8"))

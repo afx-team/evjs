@@ -34,6 +34,7 @@ export interface AnalyzeAndMaterializeOptions<TBundlerCfg> {
   pluginSettings: PluginSettingsRegistry;
   applicationPluginSettings: CoreApplicationPluginSettings;
   plan?: CreateBuildPlanOptions;
+  includeFrameworkSnapshots?: boolean;
   onAnalysis?: (analysis: GraphAnalysisResult) => void;
   beforeSourceRead?: (file: string) => void;
   onSourceDependency?: (file: string) => void;
@@ -86,6 +87,7 @@ export async function analyzeAndMaterializeFrameworkIR<TBundlerCfg>(
       graph: analysis.graph,
       plugins: options.config.plugins,
       pluginContext: options.pluginContext,
+      includeFrameworkSnapshots: options.includeFrameworkSnapshots,
       plan: createBuildPlan(options.config, analysis.graph, {
         ...planOptions,
         ...(analysis.eagerPageIds

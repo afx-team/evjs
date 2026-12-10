@@ -190,24 +190,16 @@ Standalone/manual clients can import the same query hooks directly from
   body text for `ServerFunctionError`, falling back to `statusText` when the
   body is empty or only whitespace.
 - `initTransport({ adapter })`: Replace transport behavior with a custom adapter.
-- Generated server-function stubs use `@evjs/client/internal/server-functions`;
+- Generated server-function stubs use `@evjs/client/internal/react-page`;
   application code should keep using the public transport APIs above.
 
 ### Runtime
-- Page runtime bootstrap is framework-owned and imported through `@evjs/client/internal`.
-- Page runtime loads the embedded `__EVJS_CLIENT_RUNTIME__` first. Standalone
-  runtimes may explicitly use `runtimeUrl` or `data-evjs-runtime`; there is no
-  implicit runtime metadata URL. An external response must be successful JSON
-  with `Content-Type: application/json`, allowing optional content-type
-  parameters.
+- Generated SPA bootstrap is framework-owned and imported through `@evjs/client/internal`; router-free MPA bootstrap is imported through `@evjs/client/internal/react-page`.
 - `fetchRscFlight()`, `createReactRscModel()`, `mountReactRscPage()`,
   `unmountReactRscPage()`, and `startReactRscPageRuntime()`: RSC page runtime
   helpers for framework-owned Flight and mount flows.
 - RSC page models require successful Flight responses to use
   `Content-Type: text/x-component` with optional parameters.
-- Runtime shell primitives such as `createShell()`, `createPageDriver()`, and `createHistoryDriver()` are framework-owned and imported through `@evjs/client/internal`.
-- Shell activation request URLs must be HTTP(S) URLs or pathnames starting with `/`.
-- Generated component-page bootstrap APIs are also framework-owned and imported through `@evjs/client/internal`.
 
 Application-facing client runtime APIs are exported from `@evjs/client`.
 Generic TanStack Query APIs that are not paired with evjs server functions

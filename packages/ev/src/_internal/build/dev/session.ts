@@ -171,6 +171,7 @@ export async function startDevSession<TBundlerCfg>(
     config: options.config,
     flags: options.flags,
     logger,
+    writeTypes: true,
     hasPlugin(pluginId) {
       return installedPluginIds.has(pluginId);
     },

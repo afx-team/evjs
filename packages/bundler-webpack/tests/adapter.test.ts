@@ -368,6 +368,7 @@ async function materializeTestPlan(options: {
       cwd: options.cwd,
       config: options.config,
       logger: console as never,
+      writeTypes: true,
       hasPlugin: () => false,
       getPluginIRState: () => undefined,
       addWatchFile() {},
@@ -483,6 +484,7 @@ async function emitFrameworkArtifacts(options: {
         cwd: options.cwd,
         config: options.config,
         logger: console as never,
+        writeTypes: true,
         hasPlugin: () => false,
         getPluginIRState: () => undefined,
         addWatchFile() {},
@@ -2149,8 +2151,8 @@ describe("webpackAdapter build", () => {
           },
         },
       });
-      expect(bundle).toContain("registerShellModule");
-      expect(bundle).toContain("data-evjs-shell-load");
+      expect(bundle).toContain("data-evjs-hydrate");
+      expect(bundle).not.toContain("registerShellModule");
       await expect(
         fs.access(path.join(cwd, ".ev/entries/page-client-home.ts")),
       ).resolves.toBeUndefined();
@@ -2701,6 +2703,7 @@ describe("webpackAdapter dev", () => {
               cwd,
               config: frameworkConfig,
               logger: console as never,
+              writeTypes: true,
               hasPlugin: () => false,
               getPluginIRState: () => undefined,
               addWatchFile() {},

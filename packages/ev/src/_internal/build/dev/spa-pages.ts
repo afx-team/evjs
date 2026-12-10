@@ -68,13 +68,7 @@ export function selectDevSpaPageChange<T>(
   if (clients.length !== 1 || entry?.kind !== "app-client") return;
   const file = path.posix.relative("./.ev", entry.import);
   const unchangedModules = (image: GeneratedIRImage) =>
-    image.files.filter(
-      (leaf) =>
-        leaf.file !== file &&
-        !["framework/build-plan.json", "framework/core-graph.json"].includes(
-          leaf.file,
-        ),
-    );
+    image.files.filter((leaf) => leaf.file !== file);
   if (
     !isDeepStrictEqual(
       unchangedModules(previous.generatedIR),

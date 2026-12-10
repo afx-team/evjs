@@ -8,7 +8,7 @@ import {
 import type {
   DevBuildPublication,
   UtoopackDevWorkerOptions,
-} from "./dev-worker-protocol.js";
+} from "./embedded-dev-session.js";
 import { rejections } from "./rejections.js";
 import {
   createUtoopackClientDevConfig,
