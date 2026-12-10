@@ -45,15 +45,19 @@ export interface PublishFrameworkRevisionOptions {
   generatedIR: GeneratedIRImage;
   graph: CoreGraph;
   syncRouteTypes: boolean;
+  writeTypes?: boolean;
 }
 
 /** Publish one selected in-memory framework revision and its generated types. */
 export async function publishFrameworkRevision(
   options: PublishFrameworkRevisionOptions,
 ): Promise<void> {
-  await syncPluginTypes({ cwd: options.cwd });
+  const writeTypes = options.writeTypes ?? true;
+  if (writeTypes) {
+    await syncPluginTypes({ cwd: options.cwd });
+  }
   await publishFrameworkIR(options.cwd, options.generatedIR);
-  if (options.syncRouteTypes) {
+  if (writeTypes && options.syncRouteTypes) {
     await syncPageRouteTypesFromCoreGraph(options.cwd, options.graph);
   }
 }

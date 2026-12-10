@@ -9110,6 +9110,11 @@ describe("build", () => {
       '<!doctype html><html><body><div id="app"></div></body></html>',
       "utf-8",
     );
+    await writeFile(
+      path.join(cwd, "ev.config.ts"),
+      "export default {};\n",
+      "utf-8",
+    );
 
     const observed: Array<{ phase: string; writeTypes: boolean }> = [];
     const plugin: Plugin<Record<string, never>> = {
@@ -9158,6 +9163,12 @@ describe("build", () => {
     ]);
 
     observed.length = 0;
+    await fs.promises.rm(path.join(cwd, "src/plugin-types.d.ts"), {
+      force: true,
+    });
+    await fs.promises.rm(path.join(cwd, "src/route-types.d.ts"), {
+      force: true,
+    });
     await analyzeFrameworkBuild(
       { routing: { mode: "spa" }, plugins: [plugin] },
       { cwd, bundler },
@@ -9166,6 +9177,12 @@ describe("build", () => {
       { phase: "emitIR", writeTypes: false },
       { phase: "setup", writeTypes: false },
     ]);
+    await expect(
+      fs.promises.access(path.join(cwd, "src/plugin-types.d.ts")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(
+      fs.promises.access(path.join(cwd, "src/route-types.d.ts")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
 
     observed.length = 0;
     await build(
@@ -9176,6 +9193,12 @@ describe("build", () => {
       { phase: "emitIR", writeTypes: true },
       { phase: "setup", writeTypes: true },
     ]);
+    await expect(
+      fs.promises.access(path.join(cwd, "src/plugin-types.d.ts")),
+    ).resolves.toBeUndefined();
+    await expect(
+      fs.promises.access(path.join(cwd, "src/route-types.d.ts")),
+    ).resolves.toBeUndefined();
     await expect(
       fs.promises.access(path.join(cwd, ".ev/manifest.json")),
     ).resolves.toBeUndefined();

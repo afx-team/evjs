@@ -104,6 +104,11 @@
       "import": "./esm/_internal/generated/client/react-page.js",
       "default": "./esm/_internal/generated/client/react-page.js"
     },
+    "./_internal/client/route-types": {
+      "types": "./esm/_internal/generated/client/route-types.d.ts",
+      "import": "./esm/_internal/generated/client/route-types.js",
+      "default": "./esm/_internal/generated/client/route-types.js"
+    },
     "./_internal/client/rsc-page-context": {
       "types": "./esm/_internal/generated/client/rsc-page-context.d.ts",
       "import": "./esm/_internal/generated/client/rsc-page-context.js",

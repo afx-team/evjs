@@ -349,6 +349,7 @@ async function prepareInternalFrameworkBuild<TBundlerCfg = unknown>(
       generatedIR,
       graph: analysis.graph,
       syncRouteTypes: config.routing !== undefined,
+      writeTypes: pluginContext.writeTypes,
     });
     hooks = await collectPluginHooks(
       config.plugins,
