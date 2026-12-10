@@ -8,11 +8,13 @@ import * as serverRuntime from "@evjs/server";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import * as buildTools from "../src/_internal/build/index.js";
 import * as analyzeTools from "../src/_internal/build/operations/analyze.js";
+import type * as legacyRouteTypes from "../src/_internal/generated/client/route-types.js";
 import * as apiAuthoring from "../src/api/index.js";
 import * as publicBuildTools from "../src/build-tools/index.js";
 import * as evRoot from "../src/index.js";
 import * as middlewareAuthoring from "../src/middleware/index.js";
 import * as pluginAuthoring from "../src/plugin/index.js";
+import type * as publicRouteTypes from "../src/route/index.js";
 import * as serverContext from "../src/server-context/index.js";
 
 const execFileAsync = promisify(execFile);
@@ -357,6 +359,7 @@ const expectedPackageExportSubpaths = {
     "./_internal/client/api-transport",
     "./_internal/client/polyfill",
     "./_internal/client/react-page",
+    "./_internal/client/route-types",
     "./_internal/client/rsc-page-context",
     "./_internal/client/rsc-runtime",
     "./_internal/client/server-functions",
@@ -777,6 +780,20 @@ describe("workspace package surface", () => {
       default: "./esm/_internal/build/operations/analyze.js",
     });
     expect(Object.keys(analyzeTools)).toEqual(["analyzeFrameworkBuild"]);
+  });
+
+  it("retains the deprecated @evjs/ev/_internal/client/route-types compat shim for pre-0.3.36 route-types.d.ts", async () => {
+    const evPackageJson = await readPackageJson("ev");
+    expect(evPackageJson.exports?.["./_internal/client/route-types"]).toEqual({
+      types: "./esm/_internal/generated/client/route-types.d.ts",
+      import: "./esm/_internal/generated/client/route-types.js",
+      default: "./esm/_internal/generated/client/route-types.js",
+    });
+    expectTypeOf<
+      legacyRouteTypes.CreatePageRouteRegister<Record<string, never>>
+    >().toEqualTypeOf<
+      publicRouteTypes.CreatePageRouteRegister<Record<string, never>>
+    >();
   });
 
   it("keeps internal build implementations grouped by capability", async () => {

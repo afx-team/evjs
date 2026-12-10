@@ -123,7 +123,7 @@ scan them.
 
 Core orders generated API routes by specificity and emits their Allow headers
 when it prepares the server entry. The generated entry registers this table
-through the server runtime's internal generated-app entry. Handler exports and
+through `createGeneratedApp()` from `@evjs/server/app`. Handler exports and
 middleware are still evaluated and checked when the application loads.
 
 Core discovers the global middleware anchor, and generated entries validate

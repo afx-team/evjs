@@ -190,7 +190,8 @@ Standalone/manual clients can import the same query hooks directly from
   body text for `ServerFunctionError`, falling back to `statusText` when the
   body is empty or only whitespace.
 - `initTransport({ adapter })`: Replace transport behavior with a custom adapter.
-- Generated server-function stubs use `@evjs/client/internal/react-page`;
+- Generated server-function stubs use `@evjs/ev/_internal/client/server-functions`
+  (backed by `@evjs/client/internal/http-api`);
   application code should keep using the public transport APIs above.
 
 ### Runtime
