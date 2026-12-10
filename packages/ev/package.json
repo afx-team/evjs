@@ -114,6 +114,11 @@
       "import": "./esm/_internal/generated/client/rsc-runtime.js",
       "default": "./esm/_internal/generated/client/rsc-runtime.js"
     },
+    "./_internal/client/server-functions": {
+      "types": "./esm/_internal/generated/client/server-functions.d.ts",
+      "import": "./esm/_internal/generated/client/server-functions.js",
+      "default": "./esm/_internal/generated/client/server-functions.js"
+    },
     "./_internal/server": {
       "types": "./esm/_internal/generated/server/index.d.ts",
       "import": "./esm/_internal/generated/server/index.js",

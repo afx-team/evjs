@@ -359,6 +359,7 @@ const expectedPackageExportSubpaths = {
     "./_internal/client/react-page",
     "./_internal/client/rsc-page-context",
     "./_internal/client/rsc-runtime",
+    "./_internal/client/server-functions",
     "./_internal/server",
     "./_internal/server/fetch",
     "./_internal/server/node",

@@ -978,7 +978,7 @@ describe("createUtoopackConfig", () => {
 
     expect(utoopackConfig.server?.entry).toBe("./.ev/entries/server.ts");
     expect(utoopackConfig.server?.function).toEqual({
-      clientProxy: "@evjs/ev/_internal/client/api-transport",
+      clientProxy: "@evjs/ev/_internal/client/server-functions",
       serverRegister: "@evjs/ev/_internal/server",
     });
   });
@@ -1003,7 +1003,7 @@ describe("createUtoopackConfig", () => {
     );
 
     expect(utoopackConfig.server?.function).toEqual({
-      clientProxy: "@evjs/ev/_internal/client/api-transport",
+      clientProxy: "@evjs/ev/_internal/client/server-functions",
       serverRegister: "@evjs/ev/_internal/server",
     });
   });
@@ -1589,7 +1589,7 @@ describe("createUtoopackConfig", () => {
     }> = [
       {
         expected:
-          'Utoopack server.function.clientProxy "./plugin-client-proxy" must remain the framework-owned value "@evjs/ev/_internal/client/api-transport"',
+          'Utoopack server.function.clientProxy "./plugin-client-proxy" must remain the framework-owned value "@evjs/ev/_internal/client/server-functions"',
         mutate(config) {
           if (config.server?.function) {
             config.server.function.clientProxy = "./plugin-client-proxy";
