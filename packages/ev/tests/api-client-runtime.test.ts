@@ -8,7 +8,11 @@ import { createJiti } from "jiti";
 import { afterEach, expect, expectTypeOf, it, vi } from "vitest";
 import { prepareFrameworkBuild } from "../src/_internal/build/commands.js";
 import { createApiClientSource } from "../src/_internal/build/generated-ir/sources/api-client-source.js";
+import { createServerFunctionTransportSource } from "../src/_internal/build/generated-ir/sources/server-function-transport-source.js";
+import { SERVER_FUNCTION_TRANSFORM_RUNTIME } from "../src/_internal/build/types.js";
 import { apiRuntimeScope as unboundScope } from "../src/_internal/generated/client/api.js";
+import * as apiTransportModule from "../src/_internal/generated/client/api-transport.js";
+import * as serverFunctionsModule from "../src/_internal/generated/client/server-functions.js";
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -212,4 +216,31 @@ it("exposes a readonly frozen scope from the unbound fallback module", () => {
     unboundScope.applicationId = source.applicationId;
   };
   void checkReadonly;
+});
+
+it("keeps server-function client runtime isolated from the aliasable api-transport seam", () => {
+  expect(SERVER_FUNCTION_TRANSFORM_RUNTIME.clientModule).toBe(
+    "@evjs/ev/_internal/client/server-functions",
+  );
+  expect(SERVER_FUNCTION_TRANSFORM_RUNTIME.clientModule).not.toBe(
+    "@evjs/ev/_internal/client/api-transport",
+  );
+
+  const transportSource = createServerFunctionTransportSource({
+    runtime: { transport: { baseUrl: "https://api.example.test" } },
+  } as BuildPlan);
+  expect(transportSource).toContain(
+    'import { initTransportFromRuntime } from "@evjs/ev/_internal/client/server-functions";',
+  );
+  expect(transportSource).not.toContain(
+    "@evjs/ev/_internal/client/api-transport",
+  );
+
+  expect(Object.keys(apiTransportModule).sort()).toEqual([
+    "resolveApiTransport",
+  ]);
+  expect(typeof serverFunctionsModule.createServerReference).toBe("function");
+  expect(typeof serverFunctionsModule.initTransportFromRuntime).toBe(
+    "function",
+  );
 });

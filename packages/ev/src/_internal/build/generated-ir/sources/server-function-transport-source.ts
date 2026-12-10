@@ -21,7 +21,7 @@ export function needsServerFunctionTransport(plan: BuildPlan): boolean {
 /** A dependency module initializes transport before business imports evaluate. */
 export function createServerFunctionTransportSource(plan: BuildPlan): string {
   return [
-    'import { initTransportFromRuntime } from "@evjs/ev/_internal/client/api-transport";',
+    'import { initTransportFromRuntime } from "@evjs/ev/_internal/client/server-functions";',
     `initTransportFromRuntime(${JSON.stringify({ runtime: { transport: plan.runtime.transport } })});`,
     "",
   ].join("\n");
