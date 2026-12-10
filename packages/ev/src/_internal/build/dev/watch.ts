@@ -1088,25 +1088,50 @@ type WatchInputType =
 
 type DirectoryTopologyEntry = readonly string[];
 
+function trySyncFs<T>(
+  read: () => T,
+  ignoreError: (error: unknown) => boolean = isMissingPathError,
+): T | undefined {
+  try {
+    return read();
+  } catch (error) {
+    if (ignoreError(error)) return undefined;
+    throw error;
+  }
+}
+
+function serializeDirectoryTopologyEntry(
+  entry: string,
+  own: fs.BigIntStats,
+  linkTarget: string | undefined,
+  realPath: string | undefined,
+  target: fs.BigIntStats | undefined,
+): DirectoryTopologyEntry {
+  const type = readWatchInputType(own);
+  if (!own.isSymbolicLink()) return [entry, type];
+  return [
+    entry,
+    type,
+    `link:${linkTarget ?? "missing"}`,
+    `realpath:${realPath ?? "missing"}`,
+    `target:${target ? readWatchInputType(target) : "missing"}`,
+  ];
+}
+
 function readWatchInputSnapshotValue(
   absoluteFile: string,
   options: WatchInputSnapshotOptions,
 ): string {
   if (options.ignorePath?.(absoluteFile)) return IGNORED_WATCH_INPUT_SNAPSHOT;
 
-  let own: fs.BigIntStats;
-  try {
-    own = fs.lstatSync(absoluteFile, { bigint: true });
-  } catch (error) {
-    if (isMissingPathError(error)) {
-      return readMissingWatchInputSnapshot(absoluteFile);
-    }
-    throw error;
-  }
+  const own = trySyncFs(() => fs.lstatSync(absoluteFile, { bigint: true }));
+  if (!own) return readMissingWatchInputSnapshot(absoluteFile);
 
   if (own.isDirectory()) {
-    const snapshot = readDirectoryTopologySnapshot(absoluteFile, options);
-    return snapshot ?? readMissingWatchInputSnapshot(absoluteFile);
+    return (
+      readDirectoryTopologySnapshot(absoluteFile, options) ??
+      readMissingWatchInputSnapshot(absoluteFile)
+    );
   }
   if (own.isFile()) {
     const contents = readFileContents(absoluteFile);
@@ -1134,19 +1159,8 @@ function readSymlinkWatchInputSnapshot(
     throw error;
   }
 
-  let realPath: string | undefined;
-  try {
-    realPath = fs.realpathSync(file);
-  } catch (error) {
-    if (!isMissingPathError(error)) throw error;
-  }
-
-  let target: fs.BigIntStats | undefined;
-  try {
-    target = fs.statSync(file, { bigint: true });
-  } catch (error) {
-    if (!isMissingPathError(error)) throw error;
-  }
+  const realPath = readRealPath(file);
+  const target = trySyncFs(() => fs.statSync(file, { bigint: true }));
   if (!target) {
     return serializeSymlinkSnapshot(linkTarget, realPath, undefined, "missing");
   }
@@ -1175,28 +1189,18 @@ function readSymlinkWatchInputSnapshot(
 function readMissingWatchInputSnapshot(file: string): string {
   let ancestor = path.dirname(file);
   while (true) {
-    try {
-      const own = fs.lstatSync(ancestor, { bigint: true });
-      let realPath: string | undefined;
-      try {
-        realPath = fs.realpathSync(ancestor);
-      } catch (error) {
-        if (!isMissingPathError(error)) throw error;
-      }
-      let linkTarget: string | undefined;
-      let target: fs.BigIntStats | undefined;
-      if (own.isSymbolicLink()) {
-        try {
-          linkTarget = fs.readlinkSync(ancestor);
-        } catch (error) {
-          if (!isReadlinkTopologyRaceError(error)) throw error;
-        }
-        try {
-          target = fs.statSync(ancestor, { bigint: true });
-        } catch (error) {
-          if (!isMissingPathError(error)) throw error;
-        }
-      }
+    const own = trySyncFs(() => fs.lstatSync(ancestor, { bigint: true }));
+    if (own) {
+      const realPath = readRealPath(ancestor);
+      const linkTarget = own.isSymbolicLink()
+        ? trySyncFs(
+            () => fs.readlinkSync(ancestor),
+            isReadlinkTopologyRaceError,
+          )
+        : undefined;
+      const target = own.isSymbolicLink()
+        ? trySyncFs(() => fs.statSync(ancestor, { bigint: true }))
+        : undefined;
       return serializeMissingWatchInputSnapshot(
         ancestor,
         own,
@@ -1204,8 +1208,6 @@ function readMissingWatchInputSnapshot(file: string): string {
         linkTarget,
         target,
       );
-    } catch (error) {
-      if (!isMissingPathError(error)) throw error;
     }
     const parent = path.dirname(ancestor);
     if (parent === ancestor) return JSON.stringify(["missing", "no-ancestor"]);
@@ -1240,13 +1242,8 @@ function readDirectoryTopologySnapshot(
   directory: string,
   options: WatchInputSnapshotOptions,
 ): string | undefined {
-  let entries: string[];
-  try {
-    entries = fs.readdirSync(directory).sort();
-  } catch (error) {
-    if (isMissingPathError(error)) return undefined;
-    throw error;
-  }
+  const entries = trySyncFs(() => fs.readdirSync(directory).sort());
+  if (!entries) return undefined;
   const realPath = readRealPath(directory);
   if (!realPath) return undefined;
 
@@ -1264,41 +1261,30 @@ function readDirectoryTopologyEntry(
   entry: string,
   file: string,
 ): DirectoryTopologyEntry | undefined {
-  let own: fs.BigIntStats;
-  try {
-    own = fs.lstatSync(file, { bigint: true });
-  } catch (error) {
-    if (isMissingPathError(error)) return undefined;
-    throw error;
+  const own = trySyncFs(() => fs.lstatSync(file, { bigint: true }));
+  if (!own) return undefined;
+  if (!own.isSymbolicLink()) {
+    return serializeDirectoryTopologyEntry(
+      entry,
+      own,
+      undefined,
+      undefined,
+      undefined,
+    );
   }
-  const type = readWatchInputType(own);
-  if (!own.isSymbolicLink()) return [entry, type];
-
-  let linkTarget: string | undefined;
-  try {
-    linkTarget = fs.readlinkSync(file);
-  } catch (error) {
-    if (!isReadlinkTopologyRaceError(error)) throw error;
-  }
-  let realPath: string | undefined;
-  try {
-    realPath = fs.realpathSync(file);
-  } catch (error) {
-    if (!isMissingPathError(error)) throw error;
-  }
-  let target: fs.BigIntStats | undefined;
-  try {
-    target = fs.statSync(file, { bigint: true });
-  } catch (error) {
-    if (!isMissingPathError(error)) throw error;
-  }
-  return [
+  const linkTarget = trySyncFs(
+    () => fs.readlinkSync(file),
+    isReadlinkTopologyRaceError,
+  );
+  const realPath = readRealPath(file);
+  const target = trySyncFs(() => fs.statSync(file, { bigint: true }));
+  return serializeDirectoryTopologyEntry(
     entry,
-    type,
-    `link:${linkTarget ?? "missing"}`,
-    `realpath:${realPath ?? "missing"}`,
-    `target:${target ? readWatchInputType(target) : "missing"}`,
-  ];
+    own,
+    linkTarget,
+    realPath,
+    target,
+  );
 }
 
 function createPollingReadCache(
@@ -1514,131 +1500,107 @@ async function readDirectoryTopologyEntryAsync(
   const own = await readCachedLstat(file, cache);
   if (!isActive()) return POLLING_READ_CANCELLED;
   if (!own) return undefined;
-  const type = readWatchInputType(own);
-  if (!own.isSymbolicLink()) return [entry, type];
-
+  if (!own.isSymbolicLink()) {
+    return serializeDirectoryTopologyEntry(
+      entry,
+      own,
+      undefined,
+      undefined,
+      undefined,
+    );
+  }
   const linkTarget = await readCachedReadlink(file, cache);
   if (!isActive()) return POLLING_READ_CANCELLED;
   const realPath = await readCachedRealpath(file, cache);
   if (!isActive()) return POLLING_READ_CANCELLED;
   const target = await readCachedStat(file, cache);
   if (!isActive()) return POLLING_READ_CANCELLED;
-  return [
+  return serializeDirectoryTopologyEntry(
     entry,
-    type,
-    `link:${linkTarget ?? "missing"}`,
-    `realpath:${realPath ?? "missing"}`,
-    `target:${target ? readWatchInputType(target) : "missing"}`,
-  ];
+    own,
+    linkTarget,
+    realPath,
+    target,
+  );
+}
+
+function readCachedAsync<T>(
+  map: Map<string, Promise<T | undefined>>,
+  key: string,
+  read: () => Promise<T>,
+  ignoreError: (error: unknown) => boolean = isMissingPathError,
+): Promise<T | undefined> {
+  const cached = map.get(key);
+  if (cached) return cached;
+  const pending = read().catch((error: unknown) => {
+    if (ignoreError(error)) return undefined;
+    throw error;
+  });
+  map.set(key, pending);
+  return pending;
 }
 
 function readCachedLstat(
   file: string,
   cache: PollingReadCache,
 ): Promise<fs.BigIntStats | undefined> {
-  const cached = cache.lstats.get(file);
-  if (cached) return cached;
-  const pending = fs.promises
-    .lstat(file, { bigint: true })
-    .catch((error: unknown) => {
-      if (isMissingPathError(error)) return undefined;
-      throw error;
-    });
-  cache.lstats.set(file, pending);
-  return pending;
+  return readCachedAsync(cache.lstats, file, () =>
+    fs.promises.lstat(file, { bigint: true }),
+  );
 }
 
 function readCachedStat(
   file: string,
   cache: PollingReadCache,
 ): Promise<fs.BigIntStats | undefined> {
-  const cached = cache.stats.get(file);
-  if (cached) return cached;
-  const pending = fs.promises
-    .stat(file, { bigint: true })
-    .catch((error: unknown) => {
-      if (isMissingPathError(error)) return undefined;
-      throw error;
-    });
-  cache.stats.set(file, pending);
-  return pending;
+  return readCachedAsync(cache.stats, file, () =>
+    fs.promises.stat(file, { bigint: true }),
+  );
 }
 
 function readCachedFile(
   file: string,
   cache: PollingReadCache,
 ): Promise<Buffer | undefined> {
-  const cached = cache.files.get(file);
-  if (cached) return cached;
-  const pending = fs.promises.readFile(file).catch((error: unknown) => {
-    if (isMissingPathError(error)) return undefined;
-    throw error;
-  });
-  cache.files.set(file, pending);
-  return pending;
+  return readCachedAsync(cache.files, file, () => fs.promises.readFile(file));
 }
 
 function readCachedReadlink(
   file: string,
   cache: PollingReadCache,
 ): Promise<string | undefined> {
-  const cached = cache.readlinks.get(file);
-  if (cached) return cached;
-  const pending = fs.promises.readlink(file).catch((error: unknown) => {
-    if (isReadlinkTopologyRaceError(error)) return undefined;
-    throw error;
-  });
-  cache.readlinks.set(file, pending);
-  return pending;
+  return readCachedAsync(
+    cache.readlinks,
+    file,
+    () => fs.promises.readlink(file),
+    isReadlinkTopologyRaceError,
+  );
 }
 
 function readCachedRealpath(
   file: string,
   cache: PollingReadCache,
 ): Promise<string | undefined> {
-  const cached = cache.realpaths.get(file);
-  if (cached) return cached;
-  const pending = fs.promises.realpath(file).catch((error: unknown) => {
-    if (isMissingPathError(error)) return undefined;
-    throw error;
-  });
-  cache.realpaths.set(file, pending);
-  return pending;
+  return readCachedAsync(cache.realpaths, file, () =>
+    fs.promises.realpath(file),
+  );
 }
 
 function readCachedDirectory(
   directory: string,
   cache: PollingReadCache,
 ): Promise<string[] | undefined> {
-  const cached = cache.directories.get(directory);
-  if (cached) return cached;
-  const pending = fs.promises
-    .readdir(directory)
-    .then((entries) => entries.sort())
-    .catch((error: unknown) => {
-      if (isMissingPathError(error)) return undefined;
-      throw error;
-    });
-  cache.directories.set(directory, pending);
-  return pending;
+  return readCachedAsync(cache.directories, directory, () =>
+    fs.promises.readdir(directory).then((entries) => entries.sort()),
+  );
 }
 
 function readFileContents(file: string): Buffer | undefined {
-  try {
-    return fs.readFileSync(file);
-  } catch (error) {
-    if (isMissingPathError(error)) return undefined;
-    throw error;
-  }
+  return trySyncFs(() => fs.readFileSync(file));
 }
 
 function readRealPath(file: string): string | undefined {
-  try {
-    return fs.realpathSync(file);
-  } catch (error) {
-    if (isMissingPathError(error)) return undefined;
-    throw error;
-  }
+  return trySyncFs(() => fs.realpathSync(file));
 }
 
 function readWatchInputType(stat: fs.BigIntStats): WatchInputType {

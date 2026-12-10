@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { startUtoopackDevWorker } from "../../esm/adapter/development/dev-worker-client.js";
+import { startUtoopackDevSession } from "../../esm/adapter/development/dev-session.js";
 
 const require = createRequire(import.meta.url);
 require(require.resolve("@utoo/pack/cjs/binding.js"));
@@ -7,7 +7,7 @@ require(require.resolve("@utoo/pack/cjs/binding.js"));
 let diagnostic;
 let unexpectedHandle;
 try {
-  unexpectedHandle = startUtoopackDevWorker({
+  unexpectedHandle = startUtoopackDevSession({
     cwd: process.cwd(),
     config: {},
     server: {

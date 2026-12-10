@@ -1,25 +1,77 @@
 import { createRequire } from "node:module";
-import type { UtoopackDevRuntime } from "../execution/utoopack.js";
+import type { ConfigComplete, DevServerReadyContext } from "@utoo/pack";
+import type {
+  UtoopackClientBuildContext,
+  UtoopackDevRuntime,
+} from "../execution/utoopack.js";
 import { markUtoopackProcessForDev } from "./dev-process-mode.js";
 import {
   closeDevProjects,
   type DevProjects,
   openDevProjects,
 } from "./dev-projects.js";
-import {
-  type UtoopackDevSessionHandle,
-  type UtoopackDevSessionReadyContext,
-  waitForSessionClose,
-} from "./dev-worker-client.js";
-import type {
-  DevBuildPublication,
-  UtoopackDevWorkerOptions,
-} from "./dev-worker-protocol.js";
 import { ensureUtoopackProcessWorkerScheduler } from "./dev-worker-scheduler.js";
+
+export type DevBuildPublication =
+  | { kind: "client"; context: UtoopackClientBuildContext }
+  | { kind: "server"; diagnostic?: string }
+  | { kind: "project"; changedTargets: ("client" | "server")[] };
+
+export interface UtoopackDevWorkerOptions {
+  cwd: string;
+  config: ConfigComplete;
+  /** The native writer waits until host publication and API readiness finish. */
+  onBuild?(publication: DevBuildPublication): Promise<void>;
+  onServerError?(error: Error): void;
+  spaHistoryFallbackRuleIndex?: number;
+  server: {
+    port: number;
+    https: boolean;
+    hostname: string;
+    logServerInfo: boolean;
+  };
+}
+
+export interface UtoopackDevSessionReadyContext extends DevServerReadyContext {
+  spaHistoryFallbackUpdated: boolean;
+}
+
+export interface UtoopackDevSessionHandle {
+  ready: Promise<UtoopackDevSessionReadyContext>;
+  /** Resolves when this Session closes and rejects on unexpected failure. */
+  done: Promise<void>;
+  /** Rejects on failure and remains pending after a successful Session close. */
+  failure: Promise<never>;
+  throwIfFailed(): void;
+  close(): Promise<void>;
+}
+
+const DEV_SESSION_CLOSE_TIMEOUT_MS = 10_000;
+
+class UtoopackSessionCloseTimeoutError extends Error {}
+
+export function waitForSessionClose(
+  done: Promise<void>,
+  timeoutMs = DEV_SESSION_CLOSE_TIMEOUT_MS,
+): Promise<void> {
+  let timeout: NodeJS.Timeout | undefined;
+  const timeoutError = new UtoopackSessionCloseTimeoutError(
+    `[evjs] Timed out after ${timeoutMs}ms while waiting for the Utoopack native owner to release its Session resources. Restart ev dev to recover safely.`,
+  );
+  return Promise.race([
+    done,
+    new Promise<never>((_resolve, reject) => {
+      timeout = setTimeout(() => reject(timeoutError), timeoutMs);
+      timeout.unref();
+    }),
+  ]).finally(() => {
+    if (timeout) clearTimeout(timeout);
+  });
+}
 
 const require = createRequire(import.meta.url);
 const ownerKey = Symbol.for("@evjs/bundler-utoopack/embedded-owner");
-const workerKey = Symbol.for("@evjs/bundler-utoopack/process-native-owner");
+
 interface EmbeddedOwner {
   binding: string;
   active: boolean;
@@ -29,7 +81,6 @@ interface EmbeddedOwner {
 }
 const owners = globalThis as typeof globalThis & {
   [ownerKey]?: EmbeddedOwner;
-  [workerKey]?: unknown;
 };
 
 function failOwner(owner: EmbeddedOwner, cause: unknown): void {
@@ -38,7 +89,7 @@ function failOwner(owner: EmbeddedOwner, cause: unknown): void {
   owner.fail?.(owner.cleanupError);
 }
 
-/** Detect support before loading the addon into either N-API environment. */
+/** Detect support before loading the addon into the process N-API environment. */
 export function supportsEmbeddedDev(): boolean {
   if (require("@utoo/pack/package.json").nativeDevSessionCloseVersion !== 1)
     return false;
@@ -62,7 +113,6 @@ export function startEmbeddedDev(
   const binding = require.resolve("@utoo/pack/cjs/binding.js");
   let owner = owners[ownerKey];
   if (
-    owners[workerKey] ||
     (owner && owner.binding !== binding) ||
     (!owner && require.cache[binding])
   ) {

@@ -53,9 +53,9 @@
       "default": "./esm/http-api/index.js"
     },
     "./internal/http-api": {
-      "types": "./esm/http-api/framework-runtime.d.ts",
-      "import": "./esm/http-api/framework-runtime.js",
-      "default": "./esm/http-api/framework-runtime.js"
+      "types": "./esm/http-api/internal.d.ts",
+      "import": "./esm/http-api/internal.js",
+      "default": "./esm/http-api/internal.js"
     },
     "./transport": {
       "types": "./esm/server-functions/transport.d.ts",
@@ -66,11 +66,6 @@
       "types": "./esm/internal.d.ts",
       "import": "./esm/internal.js",
       "default": "./esm/internal.js"
-    },
-    "./internal/server-functions": {
-      "types": "./esm/server-functions/server-function-runtime.d.ts",
-      "import": "./esm/server-functions/server-function-runtime.js",
-      "default": "./esm/server-functions/server-function-runtime.js"
     },
     "./internal/page-context": {
       "types": "./esm/framework/page/page-context.d.ts",

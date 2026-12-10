@@ -670,6 +670,7 @@ function createPluginSetupContext(
       ...config,
     } as never,
     logger: {} as never,
+    writeTypes: true,
     hasPlugin(pluginId) {
       return plugins.some((plugin) => plugin.id === pluginId);
     },

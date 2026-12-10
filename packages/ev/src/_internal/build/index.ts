@@ -41,6 +41,7 @@ export {
   type BundlerStatsEntrypointLike,
   type BundlerStatsLike,
   cloneEntryAssetGroups,
+  includeAdapterStatsFile,
   isJavaScriptStatsAsset,
   normalizeStatsAssetName,
   readBundlerEmittedFiles,

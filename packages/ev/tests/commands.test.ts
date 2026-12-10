@@ -19,6 +19,7 @@ import type {
 import {
   build,
   dev,
+  inspectFrameworkBuild,
   prepareFrameworkBuild,
 } from "../src/_internal/build/commands.js";
 import {
@@ -332,9 +333,6 @@ async function writeRouteTypeCheckTsConfig(cwd: string) {
           noEmit: true,
           types: ["node"],
           paths: {
-            "@evjs/ev/_internal/client/route-types": [
-              "../../packages/ev/src/_internal/generated/client/route-types.ts",
-            ],
             "@evjs/ev/route": ["../../packages/ev/src/route/index.ts"],
             "@evjs/ev/navigation": [
               "../../packages/ev/src/navigation/index.ts",
@@ -2997,7 +2995,7 @@ describe("prepareFrameworkBuild", () => {
     }
     expect(serverEntry).toContain("createServerFunctionRegistry()");
     expect(serverEntry).toContain(
-      'import { getServerReferenceId } from "@evjs/ev/_internal/server/server-reference";',
+      'import { getServerReferenceId } from "@evjs/ev/_internal/server";',
     );
     expect(serverEntry).toContain("getServerReferenceId(");
     expect(serverEntry).toContain("serverFunctionBundlerId");
@@ -3416,7 +3414,7 @@ describe("prepareFrameworkBuild", () => {
       'import * as pageModule from "../../src/pages/profile/page";',
     );
     expect(profileFacade).toContain(
-      'export { PageProvider } from "@evjs/ev/_internal/client/page-context";',
+      'export { PageProvider } from "@evjs/ev/_internal/server/react";',
     );
     expect(manifest.generated?.slots).toEqual(
       expect.arrayContaining([
@@ -3858,13 +3856,13 @@ describe("analyzeFrameworkBuild", () => {
             expect.objectContaining({ environment: "server" }),
           ]),
         );
-        const { plan: generatedPlan } = JSON.parse(
+        const generatedManifest = JSON.parse(
           await fs.promises.readFile(
-            path.join(cwd, ".ev/framework/build-plan.json"),
+            path.join(cwd, ".ev/manifest.json"),
             "utf-8",
           ),
-        ) as { plan: BuildPlan };
-        expect(generatedPlan.entries).toEqual(plan.entries);
+        ) as { entries: BuildPlan["entries"] };
+        expect(generatedManifest.entries).toEqual(plan.entries);
         for (const entry of plan.entries) {
           await fs.promises.access(path.resolve(cwd, entry.import));
         }
@@ -6186,16 +6184,19 @@ describe("build", () => {
     expect(fs.existsSync(path.join(cwd, "src/route-types.d.ts"))).toBe(false);
     expect(observedPlan?.entries).toEqual([]);
 
-    const generatedGraph = JSON.parse(
-      await fs.promises.readFile(
-        path.join(cwd, ".ev/framework/core-graph.json"),
-        "utf-8",
-      ),
+    const generatedManifest = JSON.parse(
+      await fs.promises.readFile(path.join(cwd, ".ev/manifest.json"), "utf-8"),
     ) as { graph: CoreGraph };
-    expect(generatedGraph.graph.applications).toEqual({});
-    expect(generatedGraph.graph.pages).toEqual({});
-    expect(generatedGraph.graph.routes).toEqual([]);
-    expect(generatedGraph.graph.serverRoutes).toEqual([]);
+    expect(generatedManifest.graph.applications).toEqual({});
+    expect(generatedManifest.graph.pages).toEqual({});
+    expect(generatedManifest.graph.routes).toEqual([]);
+    expect(generatedManifest.graph.serverRoutes).toEqual([]);
+    await expect(
+      fs.promises.access(path.join(cwd, ".ev/framework/core-graph.json")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(
+      fs.promises.access(path.join(cwd, ".ev/framework/build-plan.json")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("removes generated route types when conventions are disabled", async () => {
@@ -9094,5 +9095,95 @@ describe("build", () => {
     );
 
     expect(events).toEqual([]);
+  });
+
+  it("sets PluginSetupContext.writeTypes by command and limits framework JSON snapshots to prepare", async () => {
+    const cwd = await createProject();
+    await fs.promises.mkdir(path.join(cwd, "src/pages"), { recursive: true });
+    await writeFile(
+      path.join(cwd, "src/pages/page.tsx"),
+      "export default function Home() { return null; }",
+      "utf-8",
+    );
+    await writeFile(
+      path.join(cwd, "index.html"),
+      '<!doctype html><html><body><div id="app"></div></body></html>',
+      "utf-8",
+    );
+
+    const observed: Array<{ phase: string; writeTypes: boolean }> = [];
+    const plugin: Plugin<Record<string, never>> = {
+      id: "write-types-observer",
+      emitIR(ctx) {
+        observed.push({ phase: "emitIR", writeTypes: ctx.writeTypes });
+      },
+      setup(ctx) {
+        observed.push({ phase: "setup", writeTypes: ctx.writeTypes });
+      },
+    };
+    const bundler: BundlerAdapter<Record<string, never>> = {
+      ...createMockBundler([]),
+      async analyze({ outputPath }) {
+        return {
+          outputPath: outputPath ?? ".turbopack/analyze",
+          artifacts: [],
+        };
+      },
+    };
+
+    const prepared = await prepareFrameworkBuild(
+      { routing: { mode: "spa" }, plugins: [plugin] },
+      { cwd },
+    );
+    await prepared.dispose();
+    expect(observed).toEqual([
+      { phase: "emitIR", writeTypes: true },
+      { phase: "setup", writeTypes: true },
+    ]);
+    await expect(
+      fs.promises.access(path.join(cwd, ".ev/framework/core-graph.json")),
+    ).resolves.toBeUndefined();
+    await expect(
+      fs.promises.access(path.join(cwd, ".ev/framework/build-plan.json")),
+    ).resolves.toBeUndefined();
+
+    observed.length = 0;
+    await inspectFrameworkBuild(
+      { routing: { mode: "spa" }, plugins: [plugin] },
+      { cwd, bundler },
+    );
+    expect(observed).toEqual([
+      { phase: "emitIR", writeTypes: false },
+      { phase: "setup", writeTypes: false },
+    ]);
+
+    observed.length = 0;
+    await analyzeFrameworkBuild(
+      { routing: { mode: "spa" }, plugins: [plugin] },
+      { cwd, bundler },
+    );
+    expect(observed).toEqual([
+      { phase: "emitIR", writeTypes: false },
+      { phase: "setup", writeTypes: false },
+    ]);
+
+    observed.length = 0;
+    await build(
+      { routing: { mode: "spa" }, plugins: [plugin] },
+      { cwd, bundler },
+    );
+    expect(observed).toEqual([
+      { phase: "emitIR", writeTypes: true },
+      { phase: "setup", writeTypes: true },
+    ]);
+    await expect(
+      fs.promises.access(path.join(cwd, ".ev/manifest.json")),
+    ).resolves.toBeUndefined();
+    await expect(
+      fs.promises.access(path.join(cwd, ".ev/framework/core-graph.json")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(
+      fs.promises.access(path.join(cwd, ".ev/framework/build-plan.json")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
   });
 });

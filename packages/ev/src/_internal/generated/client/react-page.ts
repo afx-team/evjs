@@ -1,4 +1,6 @@
 export type {
+  AppContext,
+  AppModule,
   ReactPageMountOptions,
   ReactPageRouteContext,
   ReactPageRuntimeOptions,
@@ -7,5 +9,4 @@ export {
   createGeneratedReactPageEntry,
   createReactPageModule,
   mountReactPage,
-  registerShellModule,
 } from "@evjs/client/internal/react-page";

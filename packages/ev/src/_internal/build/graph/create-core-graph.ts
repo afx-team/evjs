@@ -103,6 +103,7 @@ export async function createCoreGraph(
         cwd,
         options.beforeSourceRead,
         options.onSourceDependency,
+        { skipValidation: true },
       )
     : undefined;
   const pageConfigs =
@@ -275,6 +276,7 @@ export async function createCoreGraph(
     ? applyResolvedPageConfigs(
         withAnalysisFacts(configRouteGraph, facts),
         pageConfigs.pages,
+        { skipValidation: true },
       )
     : hasPageAnchorDiscovery(config)
       ? createPageAnchorGraph(
@@ -284,6 +286,7 @@ export async function createCoreGraph(
             routes: configuredPageRoutes,
           },
           pageConfigs.pages,
+          { skipValidation: true },
         )
       : createEmptyCoreGraph(facts);
   await mergePprRegionsIntoCoreGraph(
@@ -311,6 +314,7 @@ export async function createCoreGraph(
     applicationSettings: options.applicationPluginSettings,
     canonicalPages: pageConfigs.pages,
     session: options.pluginSettingsSession,
+    skipValidation: true,
   });
   assertCoreGraph(graph, "resolved CoreGraph");
 
@@ -364,7 +368,6 @@ function createEmptyCoreGraph(facts: FrameworkAnalysisFacts): CoreGraph {
       ? { serverReferences: facts.serverReferences }
       : {}),
   };
-  assertCoreGraph(graph, "resolved CoreGraph");
   return graph;
 }
 

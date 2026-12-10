@@ -94,11 +94,6 @@
       "import": "./esm/_internal/generated/client/index.js",
       "default": "./esm/_internal/generated/client/index.js"
     },
-    "./_internal/client/page-context": {
-      "types": "./esm/_internal/generated/client/page-context.d.ts",
-      "import": "./esm/_internal/generated/client/page-context.js",
-      "default": "./esm/_internal/generated/client/page-context.js"
-    },
     "./_internal/client/polyfill": {
       "types": "./esm/_internal/generated/client/polyfill.d.ts",
       "import": "./esm/_internal/generated/client/polyfill.js",
@@ -109,11 +104,6 @@
       "import": "./esm/_internal/generated/client/react-page.js",
       "default": "./esm/_internal/generated/client/react-page.js"
     },
-    "./_internal/client/route-types": {
-      "types": "./esm/_internal/generated/client/route-types.d.ts",
-      "import": "./esm/_internal/generated/client/route-types.js",
-      "default": "./esm/_internal/generated/client/route-types.js"
-    },
     "./_internal/client/rsc-page-context": {
       "types": "./esm/_internal/generated/client/rsc-page-context.d.ts",
       "import": "./esm/_internal/generated/client/rsc-page-context.js",
@@ -123,11 +113,6 @@
       "types": "./esm/_internal/generated/client/rsc-runtime.d.ts",
       "import": "./esm/_internal/generated/client/rsc-runtime.js",
       "default": "./esm/_internal/generated/client/rsc-runtime.js"
-    },
-    "./_internal/client/server-functions": {
-      "types": "./esm/_internal/generated/client/server-functions.d.ts",
-      "import": "./esm/_internal/generated/client/server-functions.js",
-      "default": "./esm/_internal/generated/client/server-functions.js"
     },
     "./_internal/server": {
       "types": "./esm/_internal/generated/server/index.d.ts",
@@ -148,11 +133,6 @@
       "types": "./esm/_internal/generated/server/react.d.ts",
       "import": "./esm/_internal/generated/server/react.js",
       "default": "./esm/_internal/generated/server/react.js"
-    },
-    "./_internal/server/server-reference": {
-      "types": "./esm/_internal/generated/server/server-reference.d.ts",
-      "import": "./esm/_internal/generated/server/server-reference.js",
-      "default": "./esm/_internal/generated/server/server-reference.js"
     }
   },
   "scripts": {

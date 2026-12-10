@@ -141,3 +141,7 @@ export function assertBundlerServerJavaScriptInventory(
     }
   }
 }
+
+export function includeAdapterStatsFile(files: readonly string[]): string[] {
+  return files.includes("stats.json") ? [...files] : [...files, "stats.json"];
+}

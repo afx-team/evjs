@@ -7,6 +7,7 @@ import {
   type BundlerStatsAssetLike,
   type BundlerStatsLike,
   cloneEntryAssetGroups,
+  includeAdapterStatsFile,
   type ResolvedBuildOutputPaths,
   readBundlerEmittedFiles,
   readBundlerEntrypointAssets,
@@ -333,10 +334,6 @@ function selectServerJavaScriptAsset(
 function isNamedEntryAsset(entryName: string, asset: string): boolean {
   const fileName = asset.split("/").pop() ?? asset;
   return fileName === `${entryName}.js` || fileName.startsWith(`${entryName}.`);
-}
-
-function includeAdapterStatsFile(files: string[]): string[] {
-  return files.includes("stats.json") ? [...files] : [...files, "stats.json"];
 }
 
 function defineRecordValue<T>(

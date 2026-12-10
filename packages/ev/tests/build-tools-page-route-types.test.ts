@@ -89,7 +89,7 @@ describe("generatePageRouteTypes", () => {
 
     expect(source).toContain(PAGE_ROUTE_TYPES_HELPER_MODULE);
     expect(source).toContain(PAGE_ROUTE_TYPES_REGISTER_MODULE);
-    expect(source).toContain("@evjs/ev/_internal/client/route-types");
+    expect(source).toContain("@evjs/ev/route");
   });
 
   it("uses canonical page-anchor convention guidance", () => {

@@ -54,9 +54,7 @@ export function createReactServerPageEntrySource(
       : []),
     ...(kind === "rsc-page"
       ? []
-      : [
-          'export { PageProvider } from "@evjs/ev/_internal/client/page-context";',
-        ]),
+      : ['export { PageProvider } from "@evjs/ev/_internal/server/react";']),
     `export { ${facadeName} as default };`,
     `export * from ${JSON.stringify(component)};`,
   ]

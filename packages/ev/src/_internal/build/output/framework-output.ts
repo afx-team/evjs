@@ -1027,21 +1027,22 @@ export async function linkAndEmitBuildOutput<TBundlerCfg>(options: {
   );
 
   assertFrameworkManifestShape(output, "linked BuildOutput");
-  const ownership = snapshotBuildOutputOwnership(output);
-  const assertBuildOutputHookResult = () => {
-    assertBuildOutputOwnershipUnchanged(ownership, output);
-    assertFrameworkManifestShape(
+  if (options.hooks.some((hook) => hook.transformOutput)) {
+    const ownership = snapshotBuildOutputOwnership(output);
+    const assertBuildOutputHookResult = () => {
+      assertBuildOutputOwnershipUnchanged(ownership, output);
+      assertFrameworkManifestShape(
+        output,
+        "BuildOutput after transformOutput hooks",
+      );
+    };
+    await runTransformOutputHooks(
+      options.hooks,
       output,
-      "BuildOutput after transformOutput hooks",
+      options.pluginCtx,
+      assertBuildOutputHookResult,
     );
-  };
-  await runTransformOutputHooks(
-    options.hooks,
-    output,
-    options.pluginCtx,
-    assertBuildOutputHookResult,
-  );
-  assertBuildOutputHookResult();
+  }
   const canonicalClientDocuments = await compileCanonicalClientPageDocuments({
     cwd: options.cwd,
     config: options.config,

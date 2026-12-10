@@ -17,8 +17,7 @@ export const PAGE_ROUTE_TYPES_USAGE_HINT =
   "// Do not import this file from application code; include its directory in tsconfig instead.";
 export const PAGE_ANCHOR_ROUTE_TYPES_CONVENTION_HINT = `// Page route file convention: ${PAGE_ANCHOR_ROUTE_CONVENTION_SUMMARY}. See ${PAGE_ROUTE_CONVENTION_DOCS_URL}`;
 export const PAGE_ROUTE_TYPES_REGISTER_MODULE = "@evjs/ev/route";
-export const PAGE_ROUTE_TYPES_HELPER_MODULE =
-  "@evjs/ev/_internal/client/route-types";
+export const PAGE_ROUTE_TYPES_HELPER_MODULE = "@evjs/ev/route";
 
 export interface GeneratePageRouteTypesOptions {
   routes: PageRouteNode[];

@@ -35,8 +35,10 @@ import type { BuildPlan } from "@evjs/shared/manifest";
 import { getLogger } from "@logtape/logtape";
 import type { ConfigComplete } from "@utoo/pack";
 import { markUtoopackProcessForBuild } from "./development/dev-process-mode.js";
-import { startUtoopackDevSession } from "./development/dev-session.js";
-import type { UtoopackDevSessionHandle } from "./development/dev-worker-client.js";
+import {
+  startUtoopackDevSession,
+  type UtoopackDevSessionHandle,
+} from "./development/dev-session.js";
 import { runUtoopackBuild } from "./execution/utoopack.js";
 import { UtoopackManifestGenerator } from "./output/manifest-generator.js";
 import { assertSafeUtoopackCleanOutput } from "./output/output-paths.js";

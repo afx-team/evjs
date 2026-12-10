@@ -346,6 +346,12 @@ interface PluginBaseContext<TBundlerCfg = unknown> {
 /** Context passed to plugin setup(). */
 export interface PluginSetupContext<TBundlerCfg = unknown>
   extends PluginBaseContext<TBundlerCfg> {
+  /**
+   * Whether this invocation should write generated type declaration files
+   * (such as `.d.ts` files). `true` for `prepare`, `build`, and `dev`;
+   * `false` for read-only inspection (`inspect`) and bundle analysis (`analyze`).
+   */
+  readonly writeTypes: boolean;
   /** Adds an extra framework-level watch file in dev mode. */
   addWatchFile(file: string): void;
   /**

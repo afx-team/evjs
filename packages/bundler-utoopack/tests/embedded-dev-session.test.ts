@@ -3,8 +3,10 @@ import {
   closeDevProjects,
   openDevProjects,
 } from "../src/adapter/development/dev-projects.js";
-import type { UtoopackDevWorkerOptions } from "../src/adapter/development/dev-worker-protocol.js";
-import { runEmbeddedDev } from "../src/adapter/development/embedded-dev-session.js";
+import {
+  runEmbeddedDev,
+  type UtoopackDevWorkerOptions,
+} from "../src/adapter/development/embedded-dev-session.js";
 
 vi.mock("../src/adapter/development/dev-projects.js", () => ({
   openDevProjects: vi.fn(),

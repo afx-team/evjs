@@ -55,11 +55,6 @@
       "import": "./esm/app/app.js",
       "default": "./esm/app/app.js"
     },
-    "./_internal/generated-app": {
-      "types": "./esm/app/generated.d.ts",
-      "import": "./esm/app/generated.js",
-      "default": "./esm/app/generated.js"
-    },
     "./fetch": {
       "types": "./esm/runtimes/fetch.d.ts",
       "import": "./esm/runtimes/fetch.js",

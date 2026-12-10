@@ -6,6 +6,7 @@ import {
   assertPortableRelativeBrowserArtifactPath,
   type BundlerBuildFacts,
   cloneEntryAssetGroups,
+  includeAdapterStatsFile as includeSharedAdapterStatsFile,
   isJavaScriptStatsAsset,
   normalizeStatsAssetName,
   portableArtifactPathsConflict,
@@ -195,7 +196,7 @@ export function assertWebpackAdapterStatsPathAvailable(
 
 function includeAdapterStatsFile(files: string[]): string[] {
   assertWebpackAdapterStatsPathAvailable(files);
-  return [...files, "stats.json"];
+  return includeSharedAdapterStatsFile(files);
 }
 
 function readWebpackHotUpdateAssetNames(

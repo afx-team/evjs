@@ -35,6 +35,7 @@ function createTestSetupContext(
     cwd: "/project",
     config,
     logger: {} as PluginSetupContext["logger"],
+    writeTypes: true,
     hasPlugin(pluginId) {
       return (config?.plugins ?? []).some((plugin) => plugin.id === pluginId);
     },

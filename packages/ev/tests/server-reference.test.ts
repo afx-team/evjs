@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   getServerReferenceId,
   registerServerReference,
-} from "../src/_internal/generated/server/server-reference.js";
+} from "../src/_internal/generated/server/index.js";
 
 describe("Utoopack server reference bridge", () => {
   it("records weak transform metadata by function and export name", () => {

@@ -1045,13 +1045,10 @@ describe("immutable dev supervisor", { timeout: 15_000 }, () => {
     const controlled = createControlledBundler({
       async beforeStart(context, index, events) {
         const snapshot = JSON.parse(
-          await fs.readFile(
-            path.join(cwd, ".ev/framework/build-plan.json"),
-            "utf-8",
-          ),
-        ) as { plan: { buildId: string } };
+          await fs.readFile(path.join(cwd, ".ev/manifest.json"), "utf-8"),
+        ) as { buildId: string };
         events.push(
-          `published:${index}:${snapshot.plan.buildId === context.plan.buildId}`,
+          `published:${index}:${snapshot.buildId === context.plan.buildId}`,
         );
       },
     });

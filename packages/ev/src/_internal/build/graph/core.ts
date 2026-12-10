@@ -40,6 +40,7 @@ const PAGE_ANCHOR_PRODUCER = {
 export function applyResolvedPageConfigs(
   graph: CoreGraph,
   pageConfigs: Record<string, ResolvedPageFileConfig>,
+  options?: { skipValidation?: boolean },
 ): CoreGraph {
   const pages = createRecord<CorePageNode>();
   let changed = false;
@@ -65,7 +66,9 @@ export function applyResolvedPageConfigs(
     pages,
   };
   resolved = materializeSpaPageDocuments(resolved, pageConfigs);
-  assertCoreGraph(resolved, "resolved Page config CoreGraph");
+  if (!options?.skipValidation) {
+    assertCoreGraph(resolved, "resolved Page config CoreGraph");
+  }
   return resolved;
 }
 
@@ -160,6 +163,7 @@ export function createPageAnchorGraph(
   config: GraphConfig,
   facts: PageAnchorGraphFacts,
   pageConfigs: Record<string, ResolvedPageFileConfig> = {},
+  options?: { skipValidation?: boolean },
 ): CoreGraph {
   if (!isPageAnchorGraphConfig(config)) {
     throw new Error(
@@ -332,7 +336,9 @@ export function createPageAnchorGraph(
       ? { serverReferences: facts.serverReferences }
       : {}),
   };
-  assertCoreGraph(coreGraph, "page-anchor CoreGraph");
+  if (!options?.skipValidation) {
+    assertCoreGraph(coreGraph, "page-anchor CoreGraph");
+  }
   return coreGraph;
 }
 

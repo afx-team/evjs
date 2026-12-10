@@ -12,7 +12,6 @@ import {
   type PageProps,
   PageProvider,
 } from "../framework/page/page-context.js";
-import type { AppContext, AppModule } from "../framework/shell/types.js";
 import {
   assertFetchResponseObject,
   getFetchResponseContentType,
@@ -20,6 +19,8 @@ import {
 import {
   assertClientRuntime,
   type ClientRuntime,
+  type ClientRuntimeApp,
+  type ClientRuntimePage,
   type ClientRuntimeTransport,
   getClientRuntimeRoutes,
   getClientRuntimeServer,
@@ -32,6 +33,23 @@ import {
   isReactComponentExport,
   type ReactComponentExport,
 } from "./react-component.js";
+
+export interface AppContext {
+  id: string;
+  kind: "app" | "page";
+  runtime: ClientRuntime;
+  output: ClientRuntimeApp | ClientRuntimePage;
+  request?: {
+    url?: string | URL;
+  };
+}
+
+export interface AppModule {
+  init?: (ctx: AppContext) => void | Promise<void>;
+  mount?: (mountPoint: Element, ctx: AppContext) => void | Promise<void>;
+  hydrate?: (mountPoint: Element, ctx: AppContext) => void | Promise<void>;
+  unmount?: (mountPoint: Element, ctx: AppContext) => void | Promise<void>;
+}
 
 export interface ReactPageRuntimeOptions {
   component: ReactComponentExport;

@@ -233,6 +233,7 @@ export async function prepareDevRevision<TBundlerCfg>(
     config,
     flags: options.flags,
     logger,
+    writeTypes: true,
     hasPlugin(pluginId) {
       return installedPluginIds.has(pluginId);
     },

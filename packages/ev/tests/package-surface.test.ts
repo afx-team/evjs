@@ -288,6 +288,7 @@ const expectedBuildToolsRuntimeExports = [
   "generateHtml",
   "generatePageRouteTypes",
   "generatePluginTypes",
+  "includeAdapterStatsFile",
   "inspectFrameworkBuild",
   "isJavaScriptStatsAsset",
   "loadConfigFile",
@@ -330,7 +331,6 @@ const privateBuildToolsRuntimeExports = [
 
 const expectedServerSubpathExports = [
   ".",
-  "./_internal/generated-app",
   "./app",
   "./fetch",
   "./framework",
@@ -355,18 +355,14 @@ const expectedPackageExportSubpaths = {
     "./_internal/client",
     "./_internal/client/api",
     "./_internal/client/api-transport",
-    "./_internal/client/page-context",
     "./_internal/client/polyfill",
     "./_internal/client/react-page",
-    "./_internal/client/route-types",
     "./_internal/client/rsc-page-context",
     "./_internal/client/rsc-runtime",
-    "./_internal/client/server-functions",
     "./_internal/server",
     "./_internal/server/fetch",
     "./_internal/server/node",
     "./_internal/server/react",
-    "./_internal/server/server-reference",
     "./api",
     "./build-tools",
     "./config",
@@ -389,7 +385,6 @@ const expectedPackageExportSubpaths = {
     "./internal/react-page",
     "./internal/rsc-page-context",
     "./internal/rsc-runtime",
-    "./internal/server-functions",
   ],
   "@evjs/server": expectedServerSubpathExports,
   "@evjs/cli": ["."],
@@ -595,12 +590,10 @@ describe("workspace package surface", () => {
       import: "./esm/build-tools/index.js",
       default: "./esm/build-tools/index.js",
     });
-    expect(
-      evPackageJson.exports?.["./_internal/server/server-reference"],
-    ).toEqual({
-      types: "./esm/_internal/generated/server/server-reference.d.ts",
-      import: "./esm/_internal/generated/server/server-reference.js",
-      default: "./esm/_internal/generated/server/server-reference.js",
+    expect(evPackageJson.exports?.["./_internal/server"]).toEqual({
+      types: "./esm/_internal/generated/server/index.d.ts",
+      import: "./esm/_internal/generated/server/index.js",
+      default: "./esm/_internal/generated/server/index.js",
     });
     expect(exportedSubpaths).not.toEqual(
       expect.arrayContaining([
@@ -1403,7 +1396,6 @@ describe("workspace package surface", () => {
       "./internal/react-page",
       "./internal/rsc-page-context",
       "./internal/rsc-runtime",
-      "./internal/server-functions",
       "./transport",
     ]);
     expect(clientPackageJson.exports?.["./transport"]).toEqual({
@@ -1411,10 +1403,10 @@ describe("workspace package surface", () => {
       import: "./esm/server-functions/transport.js",
       default: "./esm/server-functions/transport.js",
     });
-    expect(clientPackageJson.exports?.["./internal/server-functions"]).toEqual({
-      types: "./esm/server-functions/server-function-runtime.d.ts",
-      import: "./esm/server-functions/server-function-runtime.js",
-      default: "./esm/server-functions/server-function-runtime.js",
+    expect(clientPackageJson.exports?.["./internal/http-api"]).toEqual({
+      types: "./esm/http-api/internal.d.ts",
+      import: "./esm/http-api/internal.js",
+      default: "./esm/http-api/internal.js",
     });
     expect(exportedSubpaths).not.toEqual(
       expect.arrayContaining([
