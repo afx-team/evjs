@@ -1,0 +1,30 @@
+packages/bundler-utoopack/tests/runtime.test.ts
+  s_b28cb6bbe1b3ac::t_aaa1ce1ac9d2da 4-5,182-190,197-202,209-222
+  s_b28cb6bbe1b3ac::t_432340f42db5bc 191-196,203-208
+  s_b28cb6bbe1b3ac::t_644faf0ece90d2 223
+packages/bundler-utoopack/src/adapter/development/embedded-dev-session.ts
+  s_b28cb6bbe1b3ac::t_432340f42db5bc 36-37,149-161,189-190
+  s_b28cb6bbe1b3ac::t_6fa3b3cbd4e343 35,38-40,86,145-147,162-165,175,184,187-188,191
+packages/bundler-utoopack/tests/embedded-dev-session.test.ts
+  s_b28cb6bbe1b3ac::t_aaa1ce1ac9d2da 36,45-75,88-90,96,113
+packages/bundler-utoopack/src/adapter/development/dev-worker.ts
+  s_b28cb6bbe1b3ac::t_6fa3b3cbd4e343 132-134
+packages/bundler-utoopack/src/adapter/development/dev-projects.ts
+  s_b28cb6bbe1b3ac::t_6fa3b3cbd4e343 72-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2ffbc3c3c6e0d100599d3ea71f0fb71eac48d2f9",
+  "prompts": {},
+  "sessions": {
+    "s_b28cb6bbe1b3ac": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a37-0011-7703-b289-13a9c60cfa88",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}

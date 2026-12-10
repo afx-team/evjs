@@ -1,0 +1,24 @@
+packages/bundler-utoopack/tests/adapter.test.ts
+  s_b28cb6bbe1b3ac::t_1f2ce504e8083e 960
+packages/ev/tests/dev-supervisor.test.ts
+  s_b28cb6bbe1b3ac::t_8402c739036e53 1211-1214
+packages/ev/tests/commands-api-restart.test.ts
+  s_b28cb6bbe1b3ac::t_1f631fcc743d70 16,205-210,306
+  s_b28cb6bbe1b3ac::t_3f12fd4c6ac06e 307-313
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ba5274ea70912928156896334827224bf31e0699",
+  "prompts": {},
+  "sessions": {
+    "s_b28cb6bbe1b3ac": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a37-0011-7703-b289-13a9c60cfa88",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}

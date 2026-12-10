@@ -1,0 +1,23 @@
+packages/bundler-utoopack/tests/runtime.test.ts
+  s_b28cb6bbe1b3ac::t_5f80963a610fc4 102-108
+CHANGELOG.md
+  s_b28cb6bbe1b3ac::t_53e6b7a00ae321 9-13,23-25
+packages/bundler-utoopack/src/adapter/execution/utoopack.ts
+  s_b28cb6bbe1b3ac::t_5f80963a610fc4 56-69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e3ff7f24dcf029d752198cf13982382a352945f3",
+  "prompts": {},
+  "sessions": {
+    "s_b28cb6bbe1b3ac": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a37-0011-7703-b289-13a9c60cfa88",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}

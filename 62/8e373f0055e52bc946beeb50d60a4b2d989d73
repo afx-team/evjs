@@ -1,0 +1,21 @@
+packages/ev/tests/dev-supervisor.test.ts
+  s_b28cb6bbe1b3ac::t_2048ced0d6d7d6 12,171-177,211,214
+e2e/cases/dev-session.ts
+  s_b28cb6bbe1b3ac::t_2048ced0d6d7d6 6,27-30,33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "628e373f0055e52bc946beeb50d60a4b2d989d73",
+  "prompts": {},
+  "sessions": {
+    "s_b28cb6bbe1b3ac": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a37-0011-7703-b289-13a9c60cfa88",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}

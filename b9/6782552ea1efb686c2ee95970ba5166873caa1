@@ -1,0 +1,52 @@
+packages/server/src/app/create-app.ts
+  s_b28cb6bbe1b3ac::t_7472da9664463f 95-98,100-101
+  s_b28cb6bbe1b3ac::t_3f2d4035c43c03 10
+  s_b28cb6bbe1b3ac::t_6b2ec5e34e49d9 42,90-94,99,102-110,114-120,143-144
+  s_b28cb6bbe1b3ac::t_704a9e9eb456af 111-113
+packages/server/src/routes/mount-route.ts
+  s_b28cb6bbe1b3ac::t_7472da9664463f 9-13,38-40,49-55
+  s_b28cb6bbe1b3ac::t_6b2ec5e34e49d9 15-20,24,26,32-37,41,47-48,56,95-98,103
+  s_b28cb6bbe1b3ac::t_467e9773d0f74a 14
+packages/ev/src/_internal/generated/server/index.ts
+  s_b28cb6bbe1b3ac::t_704a9e9eb456af 13
+packages/ev/tests/commands.test.ts
+  s_b28cb6bbe1b3ac::t_23f3301f2e53d1 3716
+  s_b28cb6bbe1b3ac::t_e55ec6e66d9682 3006
+packages/shared/src/index.ts
+  s_b28cb6bbe1b3ac::t_7472da9664463f 79-82
+packages/server/package.json
+  s_b28cb6bbe1b3ac::t_704a9e9eb456af 58-62
+ARCHITECTURE.md
+  s_b28cb6bbe1b3ac::t_f129e676d9158c 124-128
+packages/server/src/app/generated.ts
+  s_b28cb6bbe1b3ac::t_704a9e9eb456af 1
+packages/ev/src/_internal/build/generated-ir/generated-contributions.ts
+  s_b28cb6bbe1b3ac::t_3f2d4035c43c03 6,2226
+  s_b28cb6bbe1b3ac::t_23f3301f2e53d1 2180,2232-2235,2238-2241,2246-2247,2291-2293
+  s_b28cb6bbe1b3ac::t_7472da9664463f 2227-2231,2236-2237,2242-2245
+  s_b28cb6bbe1b3ac::t_e55ec6e66d9682 2294
+packages/ev/tests/server-middleware-runtime.test.ts
+  s_b28cb6bbe1b3ac::t_7472da9664463f 78-80,84-91
+  s_b28cb6bbe1b3ac::t_ea5380bceb71b2 67-77,81-83,92-93
+packages/shared/src/routing/specificity.ts
+  s_b28cb6bbe1b3ac::t_7472da9664463f 15-22
+  s_b28cb6bbe1b3ac::t_3f2d4035c43c03 3-14,23-24
+packages/ev/tests/package-surface.test.ts
+  s_b28cb6bbe1b3ac::t_f129e676d9158c 333
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b96782552ea1efb686c2ee95970ba5166873caa1",
+  "prompts": {},
+  "sessions": {
+    "s_b28cb6bbe1b3ac": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a37-0011-7703-b289-13a9c60cfa88",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}

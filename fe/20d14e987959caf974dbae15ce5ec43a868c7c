@@ -1,0 +1,72 @@
+packages/ev/src/_internal/build/graph/types.ts
+  s_b28cb6bbe1b3ac::t_7c4dad03dab75b 24-25,29,58
+packages/ev/src/_internal/build/operations/analyze-and-materialize.ts
+  s_b28cb6bbe1b3ac::t_3d76e35af57287 91-93
+  s_b28cb6bbe1b3ac::t_7c4dad03dab75b 118
+e2e/cases/complex-routing.ts
+  s_b28cb6bbe1b3ac::t_bc06d1d842ac07 32-33
+  s_b28cb6bbe1b3ac::t_a6d049e364f8f6 3-7,31,34,36
+packages/ev/src/_internal/build/plan/types.ts
+  s_b28cb6bbe1b3ac::t_7c4dad03dab75b 46
+docs/docs/project-structure.md
+  s_b28cb6bbe1b3ac::t_864864ee37cabc 216
+  s_b28cb6bbe1b3ac::t_d83f58c2f0f1cc 217
+packages/ev/src/config/resolution.ts
+  s_b28cb6bbe1b3ac::t_864864ee37cabc 421-422
+  s_b28cb6bbe1b3ac::t_20b1116ceb1021 2005-2007
+docs/i18n/zh-Hans/docusaurus-plugin-content-docs/current/config.md
+  s_b28cb6bbe1b3ac::t_26f7c404b6f048 58
+  s_b28cb6bbe1b3ac::t_864864ee37cabc 51,59-60
+  s_b28cb6bbe1b3ac::t_91b344105389e4 61
+e2e/fixtures.ts
+  s_b28cb6bbe1b3ac::t_bc06d1d842ac07 45-48
+packages/ev/src/_internal/build/analysis/page-module-exports.ts
+  s_b28cb6bbe1b3ac::t_bc06d1d842ac07 96-102
+  s_b28cb6bbe1b3ac::t_26f7c404b6f048 95
+  s_b28cb6bbe1b3ac::t_20b1116ceb1021 67-71,83-85
+  s_b28cb6bbe1b3ac::t_7c4dad03dab75b 3,36,63
+  s_b28cb6bbe1b3ac::t_3d76e35af57287 103-104
+  s_b28cb6bbe1b3ac::t_557db510f4788a 35,52,75-77,79-82,94
+packages/ev/src/_internal/build/plan/create-build-plan.ts
+  s_b28cb6bbe1b3ac::t_3d76e35af57287 505-511,642-644,661-663
+  s_b28cb6bbe1b3ac::t_7c4dad03dab75b 62,190,633,737,753-754
+  s_b28cb6bbe1b3ac::t_557db510f4788a 640-641
+docs/i18n/zh-Hans/docusaurus-plugin-content-docs/current/project-structure.md
+  s_b28cb6bbe1b3ac::t_864864ee37cabc 197
+packages/ev/tests/lazy-routes.test.ts
+  s_b28cb6bbe1b3ac::t_26f7c404b6f048 240,266
+  s_b28cb6bbe1b3ac::t_3d76e35af57287 248-253,256-259,261-265,267,275-277,359
+  s_b28cb6bbe1b3ac::t_a6d049e364f8f6 268-269,273-274
+  s_b28cb6bbe1b3ac::t_bc06d1d842ac07 234-239,241-246,270-272
+  s_b28cb6bbe1b3ac::t_f0a582a2d82812 51-54,132,191-193,195,201-216,224-229,232,300-303,357-358
+  s_b28cb6bbe1b3ac::t_087c7a316574f7 194,230-231,233,247,254-255,260,278-281
+  s_b28cb6bbe1b3ac::t_20b1116ceb1021 196-200,217-223
+packages/ev/src/_internal/build/analysis/static-imports.ts
+  s_b28cb6bbe1b3ac::t_3d76e35af57287 109-115
+  s_b28cb6bbe1b3ac::t_7c4dad03dab75b 107-108,116-117
+packages/ev/src/_internal/build/graph/create-core-graph.ts
+  s_b28cb6bbe1b3ac::t_26f7c404b6f048 532
+  s_b28cb6bbe1b3ac::t_3d76e35af57287 301-315,530-531,533,551-562,566-569,602-608,618-621
+  s_b28cb6bbe1b3ac::t_751f4f871368e6 2,330,507-508,511,513-514,534,563-565,570-601,609-617,622,624,626
+docs/docs/config.md
+  s_b28cb6bbe1b3ac::t_d83f58c2f0f1cc 71-73,75
+  s_b28cb6bbe1b3ac::t_864864ee37cabc 53,65-66,70,74
+  s_b28cb6bbe1b3ac::t_26f7c404b6f048 64,67-69
+  s_b28cb6bbe1b3ac::t_35324410b230d9 76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fe20d14e987959caf974dbae15ce5ec43a868c7c",
+  "prompts": {},
+  "sessions": {
+    "s_b28cb6bbe1b3ac": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a37-0011-7703-b289-13a9c60cfa88",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}

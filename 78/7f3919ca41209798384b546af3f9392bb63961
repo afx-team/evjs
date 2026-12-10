@@ -1,0 +1,50 @@
+packages/ev/src/_internal/build/output/html/framework-html-document.ts
+  s_b28cb6bbe1b3ac::t_f4fc229534f05d 31,34-35
+  s_b28cb6bbe1b3ac::t_aa406ad2498b93 71
+  s_b28cb6bbe1b3ac::t_156e8617edaf9e 9,16,21-23,30,32-33,36-39,46,77,174
+  s_b28cb6bbe1b3ac::t_77a32ec282b1ae 69-70
+  s_b28cb6bbe1b3ac::t_e7910697ff8465 4-7,25-29
+  s_b28cb6bbe1b3ac::t_0bcc4b7a070a5a 17-20,24,67-68
+packages/client/src/rsc/react.ts
+  s_b28cb6bbe1b3ac::t_1b10f8907d42b0 79-82,200-209
+packages/client/src/framework/page/react-page.ts
+  s_b28cb6bbe1b3ac::t_aa406ad2498b93 53,64,69-80
+  s_b28cb6bbe1b3ac::t_1b10f8907d42b0 7,57
+packages/client/tests/react-runtime.test.ts
+  s_b28cb6bbe1b3ac::t_1b10f8907d42b0 3,59-65,72,75-79,81-86,101-104
+  s_b28cb6bbe1b3ac::t_77a32ec282b1ae 73-74,87-91,94-99
+  s_b28cb6bbe1b3ac::t_b8fc315497c833 66-71,80,92-93,100
+  s_b28cb6bbe1b3ac::t_5b6ab83fee99df 105
+packages/ev/tests/config-route.test.ts
+  s_b28cb6bbe1b3ac::t_e7910697ff8465 14-17
+  s_b28cb6bbe1b3ac::t_156e8617edaf9e 772,812,837
+packages/ev/src/_internal/build/output/html/server-document-shell.ts
+  s_b28cb6bbe1b3ac::t_0bcc4b7a070a5a 52
+  s_b28cb6bbe1b3ac::t_156e8617edaf9e 15
+packages/ev/tests/commands.test.ts
+  s_b28cb6bbe1b3ac::t_77a32ec282b1ae 6395-6398
+  s_b28cb6bbe1b3ac::t_1b10f8907d42b0 6399
+packages/ev/src/_internal/build/output/framework-output.ts
+  s_b28cb6bbe1b3ac::t_0bcc4b7a070a5a 665,722
+  s_b28cb6bbe1b3ac::t_156e8617edaf9e 35,606
+  s_b28cb6bbe1b3ac::t_e7910697ff8465 37-39
+packages/ev/tests/framework-runtime.test.ts
+  s_b28cb6bbe1b3ac::t_4913436d8f8395 15-17
+  s_b28cb6bbe1b3ac::t_f4fc229534f05d 9,12-14,18-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "787f3919ca41209798384b546af3f9392bb63961",
+  "prompts": {},
+  "sessions": {
+    "s_b28cb6bbe1b3ac": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a37-0011-7703-b289-13a9c60cfa88",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}

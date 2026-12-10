@@ -1,0 +1,25 @@
+packages/ev/tests/dev-supervisor.test.ts
+  s_b28cb6bbe1b3ac::t_155c4603ca73ac 1122,1161-1162,1165,1171-1182,1188-1209,1211-1212
+  s_b28cb6bbe1b3ac::t_7097ff72b0d20b 1183-1187
+packages/ev/src/_internal/build/dev/supervisor.ts
+  s_b28cb6bbe1b3ac::t_7097ff72b0d20b 309-312
+  s_b28cb6bbe1b3ac::t_0a59ce3b8e7156 317-321,324,511-513,672
+packages/ev/src/_internal/build/dev/revision.ts
+  s_b28cb6bbe1b3ac::t_0a59ce3b8e7156 96,168-172,179,189,316
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "05762691e37bc830f7e904bc4cd73cf66e7bef2f",
+  "prompts": {},
+  "sessions": {
+    "s_b28cb6bbe1b3ac": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a37-0011-7703-b289-13a9c60cfa88",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}
