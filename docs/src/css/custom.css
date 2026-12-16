@@ -127,6 +127,11 @@ body {
   background: var(--ifm-navbar-background-color);
 }
 
+.navbar__logo {
+  height: 1.5rem;
+  width: 1.5rem;
+}
+
 .navbar__title {
   color: var(--ifm-font-color-base);
   font-weight: 800;

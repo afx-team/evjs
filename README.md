@@ -1,4 +1,4 @@
-# evjs
+# <img src="./docs/static/img/evjs.svg" width="32" height="32" align="center" alt=""> evjs
 
 [![npm](https://img.shields.io/npm/v/@evjs/cli?style=flat-square&label=npm)](https://www.npmjs.com/package/@evjs/cli)
 [![CI](https://img.shields.io/github/actions/workflow/status/afx-team/evjs/ci.yml?style=flat-square&label=CI)](https://github.com/afx-team/evjs/actions)

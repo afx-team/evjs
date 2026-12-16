@@ -63,6 +63,10 @@ const config: Config = {
   themeConfig: {
     navbar: {
       title: "evjs",
+      logo: {
+        alt: "",
+        src: "img/evjs.svg",
+      },
       items: [
         {
           type: "docSidebar",
