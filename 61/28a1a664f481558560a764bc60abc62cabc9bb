@@ -1,0 +1,30 @@
+README.md
+  s_29527ad7f1a841::t_c0644c0770b76b 1
+docs/docusaurus.config.ts
+  s_29527ad7f1a841::t_c0644c0770b76b 66-69
+docs/static/img/evjs.svg
+  s_29527ad7f1a841::t_de3be26c3a78f7 1-21
+docs/src/css/custom.css
+  s_29527ad7f1a841::t_328602da141408 130-134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "6128a1a664f481558560a764bc60abc62cabc9bb",
+  "prompts": {},
+  "sessions": {
+    "s_29527ad7f1a841": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1f7ed-f015-7590-81f3-d562f309751d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  },
+  "trace_turns": {
+    "t_328602da141408": 707,
+    "t_c0644c0770b76b": 707,
+    "t_de3be26c3a78f7": 707
+  }
+}
