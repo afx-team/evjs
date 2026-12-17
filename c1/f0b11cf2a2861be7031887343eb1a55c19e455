@@ -1,0 +1,22 @@
+README.md
+  s_7a31a601d2f88b::t_03b6040ffda514 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "c1f0b11cf2a2861be7031887343eb1a55c19e455",
+  "prompts": {},
+  "sessions": {
+    "s_7a31a601d2f88b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25969-1de9-7fc2-88ea-cbb8db785baa",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  },
+  "trace_turns": {
+    "t_03b6040ffda514": 14
+  }
+}
