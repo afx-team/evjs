@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="EVJS">
+  <title>EVJS</title>
+  <defs>
+    <linearGradient id="evjs-upper" gradientUnits="userSpaceOnUse" x1="0" y1="5.52" x2="55" y2="70">
+      <stop offset="0" stop-color="#5295FF"/>
+      <stop offset="1" stop-color="#3575FF"/>
+    </linearGradient>
+    <linearGradient id="evjs-lower" gradientUnits="userSpaceOnUse" x1="0" y1="50" x2="55" y2="114.48">
+      <stop offset="0" stop-color="#88CEFF"/>
+      <stop offset="1" stop-color="#5195FF"/>
+    </linearGradient>
+    <linearGradient id="evjs-right" gradientUnits="userSpaceOnUse" x1="120" y1="5.52" x2="65" y2="114.48">
+      <stop offset="0" stop-color="#33CCFF"/>
+      <stop offset="0.44" stop-color="#408BFF"/>
+      <stop offset="1" stop-color="#3B76FF"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#evjs-upper)" d="M0 13.8C0 8.97 2.98 7.25 7.16 9.66L51.54 35.28C53.79 36.58 55 38.67 55 41.27V61.72C55 66.55 52.02 68.27 47.84 65.86L3.46 40.24C1.21 38.94 0 36.85 0 34.25Z"/>
+  <path fill="url(#evjs-lower)" d="M0 58.28C0 53.45 2.98 51.73 7.16 54.14L51.54 79.76C53.79 81.06 55 83.15 55 85.75V106.2C55 111.03 52.02 112.75 47.84 110.34L3.46 84.72C1.21 83.42 0 81.33 0 78.73Z"/>
+  <path fill="url(#evjs-right)" d="M65 41.27C65 38.67 66.21 36.58 68.46 35.28L112.84 9.66C117.02 7.25 120 8.97 120 13.8V78.73C120 81.33 118.79 83.42 116.54 84.72L72.16 110.34C67.98 112.75 65 111.03 65 106.2Z"/>
+</svg>
