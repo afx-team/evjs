@@ -237,11 +237,22 @@ npm --workspace @evjs/ev test -- tests/build-tools-graph-plan.test.ts
 npm install
 npm run build
 npm run check-types
+npm run check-declarations
 npm run lint
 npm test
 npm run test:e2e
 git diff --check
 ```
+
+The root `check-types` command checks example dependencies once through their
+full `tsc` builds. The Turbo filter excludes those dependencies from the
+separate `check-types` tasks. Examples and packages outside that dependency
+graph still run their own checks. The final pass checks tests and e2e files
+incrementally, with build information in `.turbo/tsconfig.test.tsbuildinfo`.
+
+`npm run check-declarations` builds the packages and checks their emitted
+`.d.ts` files with the TypeScript 7.1 API. It catches dangling references
+after `stripInternal` and limits semantic diagnostics to workspace output.
 
 Use focused Turbo filters while editing; run the repository gates before
 submitting. Documentation changes should also build the docs workspace:

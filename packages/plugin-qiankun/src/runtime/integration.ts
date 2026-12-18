@@ -886,7 +886,7 @@ function createQiankunRouteComponent(
   };
 }
 
-/** @internal */
+/** Wait for the mount and queued updates to settle before unmounting. */
 export async function unmountQiankunMicroAppAfterUpdates(
   microApp: QiankunMicroAppInstance,
   updateQueue: Promise<unknown>,
@@ -963,7 +963,7 @@ function toLifecycleArray(
   return Array.isArray(lifecycle) ? lifecycle : [lifecycle];
 }
 
-/** @internal */
+/** Resolve the slave base for the active master route. */
 export function resolveQiankunSlaveBase(
   masterBase: string,
   route: QiankunMicroAppRoute,
@@ -1101,8 +1101,6 @@ const scopedSlaveHistorySyncers = new WeakMap<RouterHistory, () => void>();
 /**
  * Create a browser-backed history whose TanStack method interception is scoped
  * to the slave instead of replacing the host's global history methods.
- *
- * @internal
  */
 export function createQiankunSlaveHistory(
   type: Exclude<QiankunHistoryType, "memory">,

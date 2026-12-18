@@ -1,9 +1,6 @@
-import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   collectGeneratedPluginTypeFiles,
@@ -17,9 +14,11 @@ import {
   syncPluginTypes,
   writePluginTypesIfChanged,
 } from "../src/_internal/build/typegen/plugin-types.js";
+import {
+  createTypeCheckProject,
+  expectFixtureToTypeCheck,
+} from "./typecheck-fixture.js";
 
-const execFileAsync = promisify(execFile);
-const require = createRequire(import.meta.url);
 const tempDirs: string[] = [];
 const realTypecheckTimeoutMs = 30_000;
 
@@ -430,22 +429,13 @@ describe("plugin type output", () => {
     });
     await syncPluginTypes({ cwd });
 
-    const tsc = resolveTypeScriptCli();
-    await expect(
-      execFileAsync(process.execPath, [tsc, "--project", "tsconfig.json"], {
-        cwd,
-      }),
-    ).resolves.toMatchObject({ stderr: "" });
+    await expectFixtureToTypeCheck(cwd);
   });
 
   it(
     "type-checks real plugin factories through the generated Page bridge",
     async () => {
-      const cwd = await createTempDir();
-      const repoRoot = path.resolve(import.meta.dirname, "../../..");
-      const nodeTypeRoot = path.dirname(
-        path.dirname(require.resolve("@types/node/package.json")),
-      );
+      const cwd = await createTypeCheckProject();
       await writeFixtureFiles(cwd, {
         "ev.config.ts": `
         import { defineConfig } from "@evjs/ev";
@@ -487,39 +477,10 @@ describe("plugin type output", () => {
           },
         });
       `,
-        "tsconfig.json": JSON.stringify({
-          compilerOptions: {
-            module: "ESNext",
-            moduleResolution: "Bundler",
-            noEmit: true,
-            paths: {
-              "@evjs/client": [
-                path.join(repoRoot, "packages/client/src/index.ts"),
-              ],
-              "@evjs/ev": [path.join(repoRoot, "packages/ev/src/index.ts")],
-              "@evjs/ev/*": [path.join(repoRoot, "packages/ev/src/*")],
-              "@evjs/server": [
-                path.join(repoRoot, "packages/server/src/index.ts"),
-              ],
-              "@evjs/shared/*": [path.join(repoRoot, "packages/shared/src/*")],
-            },
-            skipLibCheck: true,
-            strict: true,
-            target: "ESNext",
-            typeRoots: [nodeTypeRoot],
-            types: ["node"],
-          },
-          include: ["ev.config.ts", "src"],
-        }),
       });
       await syncPluginTypes({ cwd });
 
-      const tsc = resolveTypeScriptCli();
-      await expect(
-        execFileAsync(process.execPath, [tsc, "--project", "tsconfig.json"], {
-          cwd,
-        }),
-      ).resolves.toMatchObject({ stderr: "" });
+      await expectFixtureToTypeCheck(cwd);
     },
     realTypecheckTimeoutMs,
   );
@@ -560,12 +521,7 @@ describe("plugin type output", () => {
     });
     await syncPluginTypes({ cwd });
 
-    const tsc = resolveTypeScriptCli();
-    await expect(
-      execFileAsync(process.execPath, [tsc, "--project", "tsconfig.json"], {
-        cwd,
-      }),
-    ).resolves.toMatchObject({ stderr: "" });
+    await expectFixtureToTypeCheck(cwd);
   });
 });
 
@@ -573,14 +529,6 @@ async function createTempDir(): Promise<string> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "ev-plugin-types-"));
   tempDirs.push(dir);
   return dir;
-}
-
-function resolveTypeScriptCli(): string {
-  return path.join(
-    path.dirname(require.resolve("typescript/package.json")),
-    "bin",
-    "tsc",
-  );
 }
 
 async function writeFixtureFiles(
