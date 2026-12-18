@@ -10,6 +10,7 @@ my-evjs-app/
 ├── index.html                       # 共享 HTML 模板
 ├── package.json
 ├── public/                          # 复制到产物的静态文件
+├── tsconfig.json                    # 应用的 TypeScript 配置
 └── src/
     ├── pages/
     │   ├── page.tsx                 # /
@@ -75,7 +76,7 @@ src/pages/orders/$orderId/
 | `src/pages/**/page.{ts,tsx,js,jsx}` | 页面和客户端路由 | 每个路由目录只能有一种扩展名，默认导出 React 组件。 |
 | `<页面>/page.config.{ts,js}` | 可选静态页面配置 | 只放在 `page.*` 文件旁，每页一种变体；推荐 TypeScript 与 `definePageConfig()`。 |
 | `src/pages/**/$param/` | 动态路由段 | 生成 `:param`，仅 SPA。 |
-| `src/pages/**/$...splat/` | 通配路由段 | 必须终止，仅 SPA。 |
+| `src/pages/**/$...splat/` | 通配路由段 | 只能放在 SPA 路由末尾。使用类型化链接时，需在 `params._splat` 中传入字符串。 |
 | `src/pages/**/(group)/` | 无路径分组 | 组织源码但不改变 URL。 |
 | `src/pages/**/layout.*` | 后代页面布局 | 在 SPA 与 MPA 中组合。 |
 | `src/pages/**/error.*`、`not-found.*` | 路由错误与未找到边界 | 仅 SPA。 |
@@ -137,6 +138,10 @@ src/pages/
 ```
 
 没有 `page.*` 的目录可以组织后代。静态 URL 段必须以字母或数字开头。evjs 会拒绝格式错误的段、重复路径、模糊动态形态和非终止通配段。
+
+以上面的通配页面为例，访问 `/files/guides/start` 时，`usePageParams("/files/$")._splat`
+返回 `"guides/start"`，访问 `/files` 时返回空字符串 `""`。要链接到第一个地址，
+可写成 `<Link to="/files/$" params={{ _splat: "guides/start" }} />`。
 
 ### 服务端路由路径
 

@@ -21,6 +21,7 @@ All notable changes to evjs are documented here. Releases follow [Semantic Versi
 
 ### Dependencies
 
+- Update workspace and starter TypeScript development dependencies to `^7.1.2`.
 - Update the default bundler adapter to `@utoo/pack@^1.6.13`. By default,
   `ev dev` builds the client and server together in one Utoopack Project.
   The adapter uses Pack's published module-reference configuration types and
@@ -28,6 +29,10 @@ All notable changes to evjs are documented here. Releases follow [Semantic Versi
 
 ### Bug Fixes
 
+- Preserve the declarations used by plugin IDs, server function calls and
+  qiankun runtime exports when checking published types with `skipLibCheck` disabled.
+- Match the client's catch-all route types in `@evjs/ev/route`. The matched
+  `_splat` is a string and typed links to catch-all routes require it in `params`.
 - Fix blank Analyzer pages with the updated Utoopack UI. Capture and export
   default to `.turbopack/analyze`.
 - Wait for asynchronous plugin disposal on development shutdown, including

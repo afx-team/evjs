@@ -2,8 +2,12 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { notFound } from "@tanstack/react-router";
 import { createElement, isValidElement, memo, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { createPageMetadataController } from "../src/framework/page/page-metadata.js";
+import type {
+  PageRouteIndex,
+  RegisteredPageRouteLoaderData,
+} from "../src/framework/page/route-types.js";
 import * as client from "../src/index";
 import {
   usePageContext,
@@ -19,6 +23,25 @@ afterEach(() => {
 });
 
 describe("page route hooks", () => {
+  it("keeps literal routes in lookups through a broader path type", () => {
+    type Routes = PageRouteIndex<{
+      pageRoutes: {
+        home: { id: "home"; path: "/"; module: { loader(): "home" } };
+        docs: { id: "docs"; path: `/${string}`; module: { loader(): "docs" } };
+        other: { id: "other"; path: string; module: { loader(): "other" } };
+      };
+    }>;
+    expectTypeOf<
+      RegisteredPageRouteLoaderData<Routes, "/">
+    >().toEqualTypeOf<"home">();
+    expectTypeOf<
+      RegisteredPageRouteLoaderData<Routes, `/${string}`>
+    >().toEqualTypeOf<"home" | "docs">();
+    expectTypeOf<RegisteredPageRouteLoaderData<Routes, string>>().toEqualTypeOf<
+      "home" | "docs" | "other"
+    >();
+  });
+
   it("exports framework-managed route data hooks", () => {
     expect(usePageContext).toBeTypeOf("function");
     expect(usePageParams).toBeTypeOf("function");
@@ -874,6 +897,7 @@ describe("createPagesApp", () => {
       "*": "guides/install",
       _splat: "guides/install",
     });
+    expect(router.matchRoutes("/docs").at(-1)?.params._splat).toBe("");
     expect(
       router.buildLocation({
         to: "/docs/$",

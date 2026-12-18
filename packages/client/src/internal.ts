@@ -20,6 +20,15 @@ export type {
 } from "./framework/page/page-route.js";
 export { createPagesApp } from "./framework/page/page-route.js";
 export type {
+  CreatePageRouteRegister,
+  PageRouteIndex,
+  PageRouteParams,
+  PageRouteTypeDefinition,
+  PageRouteTypeDefinitions,
+  RegisteredPageRouteLoaderData,
+  RegisteredPageRouteSearch,
+} from "./framework/page/route-types.js";
+export type {
   AppContext,
   AppModule,
   ReactPageMountOptions,
