@@ -1,0 +1,53 @@
+docs/docs/project-structure.md
+  s_2e0140ac581b26::t_a06d2298de0bf2 15,85,156-158
+  s_2e0140ac581b26::t_fcbf40e1ddc704 159
+packages/ev/src/route/types.ts
+  s_2e0140ac581b26::t_6a47d852828837 4,18,21-23,26
+  s_2e0140ac581b26::t_0373e452c13544 5,8-13
+  s_2e0140ac581b26::t_ffa82c0eb58b49 3,15,20
+  s_2e0140ac581b26::t_fa3c2013a98677 2,16
+packages/client/tests/page-route.test.ts
+  s_2e0140ac581b26::t_8479557badb38f 5,7-10,26-33,43-44
+  s_2e0140ac581b26::t_af2dd4e7fed9c6 34-42
+  s_2e0140ac581b26::t_40c3653627adc0 900
+packages/ev/tests/commands.test.ts
+  s_2e0140ac581b26::t_8198bbd4f23389 6276
+  s_2e0140ac581b26::t_6eb960625a0c29 6216-6217,6220-6223,6238-6239
+  s_2e0140ac581b26::t_4cbc696ea33526 50-53,6177-6182,6208,6211-6212
+  s_2e0140ac581b26::t_40c3653627adc0 6209-6210,6227-6228,6233-6237,6240-6242
+CHANGELOG.md
+  s_2e0140ac581b26::t_44e614939ab00f 32-33
+  s_2e0140ac581b26::t_a06d2298de0bf2 24,34-35
+packages/client/src/framework/page/route-types.ts
+  s_2e0140ac581b26::t_c6acae692f22e1 50-51,55-56,72-73,81-82,92-93,95-100
+  s_2e0140ac581b26::t_ffa82c0eb58b49 94
+  s_2e0140ac581b26::t_29a52b888057c5 29,39,46,88-90
+  s_2e0140ac581b26::t_af2dd4e7fed9c6 37-38,40-45
+  s_2e0140ac581b26::t_ba00488cb2a18b 33,48-49,159-162,167-168
+  s_2e0140ac581b26::t_7f3c181f6f4349 91
+  s_2e0140ac581b26::t_039e9c6b5fe96c 101
+packages/client/src/internal.ts
+  s_2e0140ac581b26::t_e92ae1f93c326c 28-29
+  s_2e0140ac581b26::t_23e20bf33205a6 23,25-27,30
+  s_2e0140ac581b26::t_6db3c5e0cb4bb4 24
+  s_2e0140ac581b26::t_3ab8c3a32557aa 22
+docs/i18n/zh-Hans/docusaurus-plugin-content-docs/current/project-structure.md
+  s_2e0140ac581b26::t_a06d2298de0bf2 13,79,142-144
+  s_2e0140ac581b26::t_f93a1e5581c73d 145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "c8f504906617dc250bb85e211d9b59d6fd3e164a",
+  "prompts": {},
+  "sessions": {
+    "s_2e0140ac581b26": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28718-97cc-75d2-a2bc-48342677637b",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}
