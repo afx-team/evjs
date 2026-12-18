@@ -1,0 +1,145 @@
+examples/render-modes/package.json
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 20
+packages/ev/tests/plugin-types.test.ts
+  s_2e0140ac581b26::t_4cbc696ea33526 17-20,438
+  s_2e0140ac581b26::t_8198bbd4f23389 432,483,524
+.github/workflows/ci.yml
+  s_2e0140ac581b26::t_44e614939ab00f 29-30
+examples/with-sqlite/package.json
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 19
+turbo.json
+  s_2e0140ac581b26::t_4cbc696ea33526 17
+  s_2e0140ac581b26::t_a06d2298de0bf2 41
+packages/plugin-qiankun/src/runtime/integration.ts
+  s_2e0140ac581b26::t_af2dd4e7fed9c6 889,966
+packages/ev/package.json
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 196
+packages/client/src/server-functions/transport-runtime.ts
+  s_2e0140ac581b26::t_ffa82c0eb58b49 599
+packages/create-app/tests/scaffold.test.ts
+  s_2e0140ac581b26::t_40c3653627adc0 257-261,270-272
+examples/with-trpc/package.json
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 22
+examples/ssg/package.json
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 20
+docs/package.json
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 26
+packages/client/package.json
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 24
+examples/complex-routing/package.json
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 19
+scripts/check-declarations.mjs
+  s_2e0140ac581b26::t_44e614939ab00f 1-40
+examples/qiankun-master/package.json
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 20
+packages/server/package.json
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 86
+examples/basic/package.json
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 19
+CONTRIBUTING.md
+  s_2e0140ac581b26::t_a06d2298de0bf2 247-251,256
+  s_2e0140ac581b26::t_44e614939ab00f 240,252-255
+examples/with-tailwind/package.json
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 26
+examples/custom-ws-transport/package.json
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 20
+packages/cli/package.json
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 39
+packages/bundler-utoopack/package.json
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 49
+examples/plugin-authoring/package.json
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 20
+package.json
+  s_2e0140ac581b26::t_a06d2298de0bf2 32
+  s_2e0140ac581b26::t_44e614939ab00f 31
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 46
+examples/deployment-adapters/package.json
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 20
+packages/ev/tests/typecheck-fixture.ts
+  s_2e0140ac581b26::t_4cbc696ea33526 1,5,10-34
+  s_2e0140ac581b26::t_8198bbd4f23389 2-4,6-9,35-43
+packages/ev/src/plugin/definition.ts
+  s_2e0140ac581b26::t_ffa82c0eb58b49 171
+tsconfig.test.json
+  s_2e0140ac581b26::t_a06d2298de0bf2 7-9
+packages/plugin-qiankun/package.json
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 52
+examples/qiankun-slave/package.json
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 20
+packages/create-app/package.json
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 41
+examples/mpa/package.json
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 19
+examples/api-routes/package.json
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 19
+packages/bundler-webpack/package.json
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 52
+packages/shared/package.json
+  s_2e0140ac581b26::t_b827fb5e0a7f1b 48
+packages/ev/src/plugin/internal.ts
+  s_2e0140ac581b26::t_af2dd4e7fed9c6 13,19
+package-lock.json
+  s_9da62d3cebbe16::t_9460bf3889832d 27,49,64,79,200,234,251,266,282,298,314,330,382,438,460,478,8835-8837,8850-8865,8867-8869,8883-8885,8899-8901,8915-8917,8931-8933,8947-8949,8963-8965,8979-8981,8995-8997,9011-9013,9027-9029,9043-9045,9059-9061,9075-9077,9091-9093,9107-9109,9123-9125,9139-9141,9155-9157,23435-23437,23447-23467,24928,25342,25362,25378,25406,25433,25459,25479,25503
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "131b8b4af6b925ac98078c48a89c6fdb5a540f2f",
+  "prompts": {},
+  "sessions": {
+    "s_2e0140ac581b26": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28718-97cc-75d2-a2bc-48342677637b",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    },
+    "s_9da62d3cebbe16": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28713-0d6e-7823-9e5a-5972530ff6ca",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0373e452c13544": 1,
+    "t_0cd99f6d358ad5": 1,
+    "t_14262931d69b22": 1,
+    "t_23e20bf33205a6": 1,
+    "t_257e42cc74268b": 1,
+    "t_29a52b888057c5": 1,
+    "t_2d5246070b52b2": 1,
+    "t_34fabbf5919195": 1,
+    "t_379071e14db8e8": 1,
+    "t_40c3653627adc0": 1,
+    "t_44e614939ab00f": 1,
+    "t_4cbc696ea33526": 1,
+    "t_545c34019b7bcd": 1,
+    "t_5b290bccebd234": 1,
+    "t_69b589bb0a7bf0": 1,
+    "t_6a47d852828837": 1,
+    "t_6db3c5e0cb4bb4": 1,
+    "t_6eb960625a0c29": 1,
+    "t_752a16c00bf54f": 1,
+    "t_8198bbd4f23389": 1,
+    "t_82285b02215fa6": 1,
+    "t_8479557badb38f": 1,
+    "t_8489cbadc28801": 1,
+    "t_87b399f4d22e81": 1,
+    "t_a06d2298de0bf2": 1,
+    "t_af2dd4e7fed9c6": 1,
+    "t_b827fb5e0a7f1b": 1,
+    "t_ba00488cb2a18b": 1,
+    "t_ba8b74936e4ab0": 1,
+    "t_c0134eecabad7b": 1,
+    "t_c6acae692f22e1": 1,
+    "t_cea574dbeb9a53": 1,
+    "t_d2144de64602cb": 1,
+    "t_e92ae1f93c326c": 1,
+    "t_fa3c2013a98677": 1,
+    "t_ffa82c0eb58b49": 1
+  }
+}
