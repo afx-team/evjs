@@ -9,7 +9,6 @@ import {
   type CoreGraph,
   PAGE_ANCHOR_PROVIDER_ID,
 } from "@evjs/shared/manifest";
-import { execa } from "execa";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   BundlerAdapter,
@@ -48,8 +47,11 @@ import type {
   Plugin,
 } from "../src/plugin/index.js";
 import { definePlugin, pluginOptions } from "../src/plugin/index.js";
+import {
+  createTypeCheckProject,
+  expectFixtureToTypeCheck,
+} from "./typecheck-fixture.js";
 
-const repoRoot = path.resolve(process.cwd(), "../..");
 const generatedRouteTypesSource = [
   "/* eslint-disable */",
   PAGE_ROUTE_TYPES_MARKER,
@@ -290,64 +292,6 @@ function readEmbeddedClientRuntime(html: string): EmbeddedClientRuntime {
     throw new Error("Expected embedded client runtime script.");
   }
   return JSON.parse(match[1]) as EmbeddedClientRuntime;
-}
-
-async function createWorkspaceProject() {
-  const root = path.join(repoRoot, "test-results");
-  await fs.promises.mkdir(root, { recursive: true });
-  const cwd = await fs.promises.mkdtemp(path.join(root, "evjs-"));
-  await writeFile(
-    path.join(cwd, "index.html"),
-    '<div id="app"></div>',
-    "utf-8",
-  );
-  return cwd;
-}
-
-async function writeRouteTypeCheckTsConfig(cwd: string) {
-  await fs.promises.mkdir(path.join(cwd, "src"), { recursive: true });
-  await writeFile(
-    path.join(cwd, "src/evjs-test-env.d.ts"),
-    [
-      'declare module "react-server-dom-webpack/client" {',
-      "  export function createFromFetch(",
-      "    fetchPromise: Promise<Response>,",
-      "    options?: { moduleBaseURL?: string },",
-      "  ): unknown;",
-      "}",
-      "",
-    ].join("\n"),
-    "utf-8",
-  );
-  await writeFile(
-    path.join(cwd, "tsconfig.json"),
-    JSON.stringify(
-      {
-        compilerOptions: {
-          target: "ESNext",
-          jsx: "react-jsx",
-          module: "ESNext",
-          moduleResolution: "Bundler",
-          strict: true,
-          skipLibCheck: true,
-          noEmit: true,
-          types: ["node"],
-          paths: {
-            "@evjs/ev/route": ["../../packages/ev/src/route/index.ts"],
-            "@evjs/ev/navigation": [
-              "../../packages/ev/src/navigation/index.ts",
-            ],
-            "@evjs/client": ["../../packages/client/src/index.ts"],
-            "@evjs/shared": ["../../packages/shared/src/index.ts"],
-          },
-        },
-        include: ["src"],
-      },
-      null,
-      2,
-    ),
-    "utf-8",
-  );
 }
 
 function createMockBundler(
@@ -6230,10 +6174,12 @@ describe("build", () => {
   it(
     "generates TypeScript-visible SPA route types for app navigation helpers",
     async () => {
-      const cwd = await createWorkspaceProject();
-      await fs.promises.mkdir(path.join(cwd, "src/pages/posts"), {
-        recursive: true,
-      });
+      const cwd = await createTypeCheckProject();
+      await writeFile(
+        path.join(cwd, "index.html"),
+        '<div id="app"></div>',
+        "utf-8",
+      );
       await writeFile(
         path.join(cwd, "src/pages/page.tsx"),
         "export default function Home() { return null; }",
@@ -6260,18 +6206,40 @@ describe("build", () => {
         "utf-8",
       );
       await writeFile(
+        path.join(cwd, "src/pages/docs/$...splat/page.tsx"),
+        "export default function Docs() { return null; }",
+        "utf-8",
+      );
+      await writeFile(
         path.join(cwd, "src/check-links.tsx"),
         [
-          'import { usePageLoaderData, usePageParams, usePageSearch } from "@evjs/ev/route";',
+          'import type { PageRoutePath as ClientPath } from "@evjs/client";',
+          'import { type PageRouteLoaderData, usePageLoaderData, usePageParams, usePageSearch } from "@evjs/ev/route";',
           'import { Link, Outlet, useLinkProps } from "@evjs/ev/navigation";',
+          "",
+          "const standalonePath: ClientPath = '/standalone';",
+          "declare const post: PageRouteLoaderData<'/posts/$postId' | '/missing'>;",
+          "post.title.toUpperCase();",
           "",
           "export function CheckLinks() {",
           "  <Outlet />;",
           '  <Link to="/posts/$postId" params={{ postId: "p1" }} />;',
+          '  useLinkProps({ to: "/docs/$", params: { _splat: "guides/start" } });',
+          '  usePageParams("/docs/$")._splat.toUpperCase();',
           '  useLinkProps({ to: "/search", search: { q: "router", page: 1 } });',
           '  usePageParams("/posts/$postId").postId.toUpperCase();',
           '  usePageSearch("/search").page.toFixed();',
           '  usePageLoaderData("/posts/$postId").title.toUpperCase();',
+          '  usePageSearch("/").q.toUpperCase();',
+          "",
+          "  // @ts-expect-error a Page without a loader has unknown data.",
+          '  usePageLoaderData("/").title;',
+          "",
+          "  // @ts-expect-error a union that includes a loader-less Page is unsafe.",
+          '  usePageLoaderData(Math.random() ? "/" : "/posts/$postId").title;',
+          "",
+          "  // @ts-expect-error catch-all links require the matched path.",
+          '  useLinkProps({ to: "/docs/$" });',
           "",
           "  // @ts-expect-error unknown page route paths are rejected.",
           '  useLinkProps({ to: "/missing" });',
@@ -6293,7 +6261,6 @@ describe("build", () => {
         ].join("\n"),
         "utf-8",
       );
-      await writeRouteTypeCheckTsConfig(cwd);
 
       await build(
         {
@@ -6306,9 +6273,7 @@ describe("build", () => {
         },
       );
 
-      await execa("npx", ["tsc", "-p", path.join(cwd, "tsconfig.json")], {
-        cwd: repoRoot,
-      });
+      await expectFixtureToTypeCheck(cwd);
     },
     routeTypeCheckTimeoutMs,
   );

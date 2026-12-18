@@ -168,7 +168,7 @@ type CanonicalPluginId<TValue extends string> =
           : never
       : never;
 
-/** @internal Keep only one complete, unbranded string literal. */
+/** Keep only one complete, unbranded string literal in plugin and Page config types. */
 export type DefinitePluginId<TValue extends string> =
   IsUnion<TValue> extends true
     ? never

@@ -12,6 +12,7 @@ my-evjs-app/
 ├── index.html                       # shared HTML template
 ├── package.json
 ├── public/                          # copied static files
+├── tsconfig.json                    # TypeScript settings for the app
 └── src/
     ├── pages/
     │   ├── page.tsx                 # /
@@ -81,7 +82,7 @@ Paths are relative to the project root unless stated otherwise.
 | `src/pages/**/page.{ts,tsx,js,jsx}` | Page and client route | Exactly one variant per route directory. Default-export the React component. |
 | `<page>/page.config.{ts,js}` | Optional static page configuration | Exactly one variant beside a `page.*` file. Prefer `definePageConfig()` and TypeScript. |
 | `src/pages/**/$param/` | Dynamic route segment | Produces `:param`; SPA only. |
-| `src/pages/**/$...splat/` | Catch-all route segment | Must be terminal; SPA only. |
+| `src/pages/**/$...splat/` | Catch-all route segment | Only at the end of an SPA route. Typed links take a string in `params._splat`. |
 | `src/pages/**/(group)/` | Pathless group | Organizes source without changing the URL. |
 | `src/pages/**/layout.*` | Layout for descendant pages | Composes in SPA and MPA. |
 | `src/pages/**/error.*`, `not-found.*` | Router error and not-found boundaries | SPA only. |
@@ -151,6 +152,10 @@ src/pages/
 A directory without `page.*` may organize descendants. Static URL segments
 must start with a letter or number. evjs rejects malformed segments, duplicate
 paths, ambiguous dynamic shapes, and non-terminal splats.
+
+For the catch-all page above, `usePageParams("/files/$")._splat` returns
+`"guides/start"` at `/files/guides/start` and `""` at `/files`. To link to
+the first URL, use `<Link to="/files/$" params={{ _splat: "guides/start" }} />`.
 
 ### Server route paths
 

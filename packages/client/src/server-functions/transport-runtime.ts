@@ -596,7 +596,7 @@ export function initTransportFromRuntime(
 /**
  * Call a server function by its unique ID.
  *
- * @internal Used by createServerReference. Do not call directly.
+ * Used by generated server-function stubs through the internal client entry.
  */
 export async function callServer(
   fnId: string,

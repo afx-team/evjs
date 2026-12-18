@@ -26,28 +26,34 @@ export type CreatePageRouteRegister<
   router: ReturnType<typeof createRouter<EvPageRouteTree<TRoutes>>>;
 };
 
-type RegisteredPageRouteDefinitions = Register extends {
+type RegisteredPageRoute<TRegister> = TRegister extends {
   pageRoutes: infer TRoutes;
 }
   ? TRoutes extends PageRouteTypeDefinitions<TRoutes>
-    ? TRoutes
+    ? TRoutes[keyof TRoutes]
     : never
   : never;
 
-type RegisteredPageRoute =
-  RegisteredPageRouteDefinitions[keyof RegisteredPageRouteDefinitions];
+// A string or template index can cover literal paths in a hand-written
+// registry. Keep all candidates on that index so broad queries include them.
+export type PageRouteIndex<TRegister> = {
+  [TRoute in RegisteredPageRoute<TRegister> as TRoute["path"]]: Record<
+    never,
+    never
+  > extends Record<TRoute["path"], unknown>
+    ? RegisteredPageRoute<TRegister>
+    : TRoute;
+};
 
-export type PageRoutePath = [RegisteredPageRoute] extends [never]
-  ? string
-  : RegisteredPageRoute["path"];
-
-type PageRouteDefinitionByPath<TPath extends string> = Extract<
-  RegisteredPageRoute,
+// Index literal paths once per registry. Keep the union for wider inputs
+// such as string, and filter out partial matches on hand-written routes.
+type PageRouteDefinitionByPath<TRoutes, TPath extends string> = Extract<
+  [TPath] extends [keyof TRoutes] ? TRoutes[TPath] : TRoutes[keyof TRoutes],
   { path: TPath }
 >;
 
-type PageRouteModuleByPath<TPath extends string> =
-  PageRouteDefinitionByPath<TPath> extends {
+type PageRouteModuleByPath<TRoutes, TPath extends string> =
+  PageRouteDefinitionByPath<TRoutes, TPath> extends {
     module: infer TModule;
   }
     ? TModule
@@ -63,8 +69,8 @@ type PageRouteSplatParams<TPath extends string> = TPath extends
   ? { _splat: string }
   : Record<never, never>;
 
-export type PageRouteSearch<TPath extends string> =
-  PageRouteModuleByPath<TPath> extends {
+export type RegisteredPageRouteSearch<TRoutes, TPath extends string> =
+  PageRouteModuleByPath<TRoutes, TPath> extends {
     validateSearch: (...args: never[]) => infer TSearch;
   }
     ? TSearch extends Record<string, unknown>
@@ -72,12 +78,26 @@ export type PageRouteSearch<TPath extends string> =
       : PageSearchParams
     : PageSearchParams;
 
-export type PageRouteLoaderData<TPath extends string> =
-  PageRouteModuleByPath<TPath> extends {
+export type RegisteredPageRouteLoaderData<TRoutes, TPath extends string> =
+  PageRouteModuleByPath<TRoutes, TPath> extends {
     loader: (...args: never[]) => infer TLoaderData;
   }
     ? Awaited<TLoaderData>
     : unknown;
+
+// A concrete interface keeps the checker from remapping every route for
+// each path used in a hook.
+interface RoutesByPath extends PageRouteIndex<Register> {}
+
+export type PageRoutePath = [keyof RoutesByPath] extends [never]
+  ? string
+  : keyof RoutesByPath & string;
+export type PageRouteSearch<TPath extends string> = RegisteredPageRouteSearch<
+  RoutesByPath,
+  TPath
+>;
+export type PageRouteLoaderData<TPath extends string> =
+  RegisteredPageRouteLoaderData<RoutesByPath, TPath>;
 
 type EvModuleSearchValidator<TModule> = TModule extends {
   validateSearch: infer TValidator;
@@ -136,20 +156,16 @@ type EvRouteFromDefinition<TDefinition> = TDefinition extends {
   ? EvPageRoute<TId, TPath, TModule>
   : never;
 
+type EvRoutesByPath<TRoutes extends PageRouteTypeDefinitions<TRoutes>> = {
+  [K in keyof TRoutes as TRoutes[K]["path"]]: EvRouteFromDefinition<TRoutes[K]>;
+};
+
 type EvPageRouteTypes<TRoutes extends PageRouteTypeDefinitions<TRoutes>> = {
   fullPaths: EvRouteDefinitionValue<TRoutes>["path"];
   to: EvRouteDefinitionValue<TRoutes>["path"];
   id: EvRouteDefinitionValue<TRoutes>["id"];
-  fileRoutesByFullPath: {
-    [K in keyof TRoutes as TRoutes[K]["path"]]: EvRouteFromDefinition<
-      TRoutes[K]
-    >;
-  };
-  fileRoutesByTo: {
-    [K in keyof TRoutes as TRoutes[K]["path"]]: EvRouteFromDefinition<
-      TRoutes[K]
-    >;
-  };
+  fileRoutesByFullPath: EvRoutesByPath<TRoutes>;
+  fileRoutesByTo: EvRoutesByPath<TRoutes>;
   fileRoutesById: {
     [K in keyof TRoutes as TRoutes[K]["id"]]: EvRouteFromDefinition<TRoutes[K]>;
   };

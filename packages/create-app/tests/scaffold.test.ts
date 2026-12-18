@@ -254,7 +254,11 @@ describe("create-app scaffolding", () => {
     }
   });
 
-  it("templates target the TypeScript 7 compiler", () => {
+  it("templates use the same TypeScript 7 range as create-app", () => {
+    const { devDependencies } = JSON.parse(
+      fs.readFileSync(path.resolve(__dirname, "../package.json"), "utf-8"),
+    );
+    expect(devDependencies.typescript).toMatch(/^\^7\./);
     for (const template of listTemplateNames()) {
       const pkg = JSON.parse(
         fs.readFileSync(
@@ -263,7 +267,9 @@ describe("create-app scaffolding", () => {
         ),
       );
 
-      expect(pkg.devDependencies?.typescript).toMatch(/^\^7\./);
+      expect(pkg.devDependencies?.typescript, template).toBe(
+        devDependencies.typescript,
+      );
     }
   });
 

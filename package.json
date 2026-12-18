@@ -28,8 +28,8 @@
     "lint": "biome check .",
     "format": "biome format --write .",
     "sync-release-dependencies": "node scripts/sync-internal-dependency-versions.mjs",
-
-    "check-types": "turbo check-types && tsc -p tsconfig.test.json --noEmit",
+    "check-declarations": "turbo build --filter=\"./packages/*\" && node scripts/check-declarations.mjs",
+    "check-types": "turbo check-types --filter=\"!{./examples/*}^...\" && tsc -p tsconfig.test.json",
     "prepare": "husky"
   },
   "bin": {
@@ -43,7 +43,7 @@
     "husky": "^9.1.7",
     "tailwindcss": "^4.1.10",
     "turbo": "^2.4.2",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vitest": "^4.0.18"
   }
 }

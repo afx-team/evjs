@@ -26,8 +26,8 @@ jobs:
       - name: Install Dependencies
         run: npm install
 
-      - name: Build Core Packages
-        run: npx turbo build --filter="./packages/*"
+      - name: Build Core Packages and Check Declarations
+        run: npm run check-declarations
 
       - name: Build Examples and Docs
         run: npx turbo build --filter="./examples/*" --filter="evjs-docs" --concurrency=2
